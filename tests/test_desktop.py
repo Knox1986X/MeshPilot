@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 import sys
 import types
@@ -62,6 +63,27 @@ def test_tray_show_restores_the_window() -> None:
     desktop._show_window(None, None)
 
     assert window.calls == ["show", "restore"]
+
+
+def test_wayland_uses_xwayland_for_gtk_when_available(monkeypatch: Any) -> None:
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("MESHPILOT_GDK_BACKEND", raising=False)
+    monkeypatch.delenv("GDK_BACKEND", raising=False)
+
+    DesktopApplication._configure_gui_environment()
+
+    assert os.environ["GDK_BACKEND"] == "x11"
+
+
+def test_explicit_gdk_backend_override_is_respected(monkeypatch: Any) -> None:
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.setenv("MESHPILOT_GDK_BACKEND", "wayland")
+
+    DesktopApplication._configure_gui_environment()
+
+    assert os.environ["GDK_BACKEND"] == "wayland"
 
 
 def test_tray_menu_is_created_without_starting_a_graphical_session(monkeypatch: Any) -> None:

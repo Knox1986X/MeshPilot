@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import socket
+import sys
 import threading
 import time
 from pathlib import Path
@@ -35,6 +36,21 @@ class DesktopApplication:
         self.window: Any | None = None
         self.tray_icon: Any | None = None
         self.quitting = False
+
+    @staticmethod
+    def _configure_gui_environment() -> None:
+        """Prefer XWayland for GTK/WebKit when the current Wayland renderer fails."""
+        requested_backend = os.environ.get("MESHPILOT_GDK_BACKEND")
+        if requested_backend:
+            os.environ["GDK_BACKEND"] = requested_backend
+        elif (
+            sys.platform.startswith("linux")
+            and os.environ.get("WAYLAND_DISPLAY")
+            and os.environ.get("DISPLAY")
+        ):
+            # GTK and the tray run in the same process. Using XWayland avoids
+            # known GDK protocol failures in some WebKitGTK desktop sessions.
+            os.environ["GDK_BACKEND"] = "x11"
 
     def _ensure_port_available(self) -> None:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
@@ -153,6 +169,7 @@ class DesktopApplication:
 
     def run(self) -> None:
         """Start a private loopback API and the native webview/tray UI."""
+        self._configure_gui_environment()
         try:
             import webview
         except ImportError as exc:
@@ -175,7 +192,12 @@ class DesktopApplication:
             data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
             storage_path = data_home / "meshpilot" / "webview"
             storage_path.mkdir(parents=True, exist_ok=True)
-            webview.start(debug=False, private_mode=False, storage_path=str(storage_path))
+            webview.start(
+                debug=False,
+                gui="gtk",
+                private_mode=False,
+                storage_path=str(storage_path),
+            )
         finally:
             self.quitting = True
             if self.tray_icon is not None:

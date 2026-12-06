@@ -99,6 +99,17 @@ def test_embedding_model_load_is_local_only_and_falls_back_without_cache(
     assert not embedder.loaded
 
 
+def test_database_connections_load_sqlite_vec_extension(tmp_path: Path) -> None:
+    async def run() -> None:
+        db = Database(tmp_path / "vec-connection.db")
+        async with db.connect() as connection:
+            cursor = await connection.execute("SELECT vec_version() AS version")
+            row = await cursor.fetchone()
+            assert row["version"]
+
+    asyncio.run(run())
+
+
 def test_rag_ingests_retrieves_and_deletes_hybrid_index(tmp_path: Path) -> None:
     async def run() -> None:
         db = Database(tmp_path / "rag.db")

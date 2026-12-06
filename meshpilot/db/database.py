@@ -35,9 +35,14 @@ class Database:
             connection.row_factory = aiosqlite.Row
             await connection.execute("PRAGMA journal_mode=WAL;")
             await connection.execute("PRAGMA foreign_keys=ON;")
-            # sqlite-vec is loaded on each connection so ordinary requests can
-            # insert/search vectors, not only apply schema migrations.
-            await connection._execute(sqlite_vec.load, connection._conn)
+            # SQLite may disable extension loading by default (notably in newer
+            # system builds). Enable it only while loading the trusted sqlite-vec
+            # binary, then immediately turn it off for all application queries.
+            await connection.enable_load_extension(True)
+            try:
+                await connection._execute(sqlite_vec.load, connection._conn)
+            finally:
+                await connection.enable_load_extension(False)
             try:
                 yield connection
                 await connection.commit()

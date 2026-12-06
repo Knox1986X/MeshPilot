@@ -237,6 +237,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="meshpilot", description="Start and configure MeshPilot")
     parser.add_argument("--host", default="127.0.0.1", help="interface to bind (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8420, help="HTTP port (default: 8420)")
+    parser.add_argument("--desktop", action="store_true", help="run in a native window with a system tray")
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser("setup", help="store provider API keys in the OS keyring")
     subparsers.add_parser("doctor", help="check keyring, provider APIs, Docker, and port availability")
@@ -249,6 +250,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "doctor":
         if not run_doctor():
             raise SystemExit(1)
+        return
+    if args.desktop:
+        from meshpilot.desktop import DesktopApplication, DesktopLaunchError
+
+        try:
+            DesktopApplication(port=args.port).run()
+        except DesktopLaunchError as exc:
+            raise SystemExit(str(exc)) from exc
         return
 
     url = f"http://localhost:{args.port}"

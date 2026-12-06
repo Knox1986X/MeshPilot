@@ -2,7 +2,7 @@
 
 MeshPilot is a free, modular desktop AI aggregator for Nobara, CachyOS, and other Linux systems. It runs locally, uses SQLite in WAL mode, and serves a Svelte frontend from FastAPI.
 
-## Current capabilities (Phase 7)
+## Current capabilities (Phase 8)
 
 - Persistent chats and messages in SQLite WAL mode, with automatic short titles
 - Provider priority and failover: Arena → Google AI Studio → Groq → OpenRouter free models → optional Ollama/custom endpoints → local Qwen3
@@ -16,6 +16,7 @@ MeshPilot is a free, modular desktop AI aggregator for Nobara, CachyOS, and othe
 - Documents are indexed into local SQLite chunks; originals are not retained, and excerpts enter prompts only as untrusted user-turn context
 - Explicit local cross-chat memory: add, edit, and delete up to 100 user-managed facts, then opt in per chat turn to retrieve relevant facts as untrusted user-turn context
 - Markdown rendering with sanitized HTML and code-copy/highlighting controls
+- Native Linux desktop window with system-tray hide/show/quit controls (`meshpilot --desktop`); browser mode remains available
 - CLI commands: `meshpilot setup` and `meshpilot doctor`
 
 No API key, paid provider, local model, or model download is required to start MeshPilot.
@@ -37,24 +38,26 @@ less install-nobara.sh
 bash install-nobara.sh
 ```
 
-After installation, run `meshpilot setup` if `~/.local/bin` is on your `PATH`, or use `~/.local/share/meshpilot/source/.venv/bin/meshpilot setup`. Then run `meshpilot doctor` and `meshpilot`. Provider credentials remain optional and are stored only in the desktop OS keyring.
+After installation, launch **MeshPilot** from the desktop application menu or run `meshpilot --desktop`. The native window hides to the system tray when closed; use the tray menu to reopen it or quit the app. `meshpilot` without `--desktop` remains available as a browser-based fallback. On GNOME, a tray/AppIndicator extension may be needed for the tray icon to be visible.
+
+Run `meshpilot setup` if `~/.local/bin` is on your `PATH`, or use `~/.local/share/meshpilot/source/.venv/bin/meshpilot setup`. Then run `meshpilot doctor`. Provider credentials remain optional and are stored only in the desktop OS keyring.
 
 ## Install on CachyOS
 
 ```bash
-sudo pacman -S python python-pip git nodejs npm
+sudo pacman -S python python-pip git nodejs npm gtk3 webkit2gtk-4.1 python-gobject libayatana-appindicator-gtk3
 # Optional, only when self-hosting SearXNG:
 # sudo pacman -S docker docker-compose && sudo systemctl enable --now docker
 git clone <repo> && cd meshpilot
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[desktop,dev]"
 cd ui && npm install && npm run build && cd ..
 meshpilot setup
 meshpilot doctor
-meshpilot
+meshpilot --desktop
 ```
 
-`meshpilot setup` interactively saves provider keys in the OS keyring. `meshpilot doctor` checks keyring access, configured provider APIs, Docker, and whether port 8420 is available. The `meshpilot` command starts the server at `http://localhost:8420` and opens the default browser.
+`meshpilot setup` interactively saves provider keys in the OS keyring. `meshpilot doctor` checks keyring access, configured provider APIs, Docker, and whether port 8420 is available. `meshpilot --desktop` runs the native window and system tray; `meshpilot` starts the same local API in browser mode at `http://localhost:8420`.
 
 The SQLite database is stored at `~/.local/share/meshpilot/meshpilot.db` (or at the path specified by `MESHPILOT_DB`). The built UI is served by FastAPI; `cd ui && npm run dev` starts Vite for frontend development and proxies `/api` requests to the backend.
 

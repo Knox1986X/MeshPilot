@@ -26,7 +26,7 @@ if ! command -v dnf >/dev/null 2>&1; then
   die "dnf was not found; install the dependencies manually, then rerun this script."
 fi
 
-required_packages=(git python3 python3-pip nodejs npm)
+required_packages=(git python3 python3-pip nodejs npm gtk3 webkit2gtk4.1 python3-gobject libayatana-appindicator-gtk3)
 missing_packages=()
 for package in "${required_packages[@]}"; do
   case "$package" in
@@ -35,6 +35,7 @@ for package in "${required_packages[@]}"; do
     python3-pip) python3 -m pip --version >/dev/null 2>&1 || missing_packages+=("$package") ;;
     nodejs) command -v node >/dev/null 2>&1 || missing_packages+=("$package") ;;
     npm) command -v npm >/dev/null 2>&1 || missing_packages+=("$package") ;;
+    *) rpm -q "$package" >/dev/null 2>&1 || missing_packages+=("$package") ;;
   esac
 done
 if ((${#missing_packages[@]})); then
@@ -62,9 +63,9 @@ say "Cloning ref '$INSTALL_REF' to $INSTALL_DIR"
 git clone --depth 1 --branch "$INSTALL_REF" "$REPOSITORY_URL" "$INSTALL_DIR"
 
 say "Creating an isolated Python environment"
-python3 -m venv "$INSTALL_DIR/.venv"
+python3 -m venv --system-site-packages "$INSTALL_DIR/.venv"
 "$INSTALL_DIR/.venv/bin/python" -m pip install --upgrade pip
-"$INSTALL_DIR/.venv/bin/python" -m pip install -e "$INSTALL_DIR"
+"$INSTALL_DIR/.venv/bin/python" -m pip install -e "${INSTALL_DIR}[desktop]"
 
 say "Building the web interface"
 (
@@ -84,10 +85,30 @@ else
   say "Not replacing existing $LOCAL_BIN/meshpilot; use the venv executable directly."
 fi
 
+ICON_DIR="${HOME}/.local/share/icons/hicolor/scalable/apps"
+APPLICATION_DIR="${HOME}/.local/share/applications"
+mkdir -p "$ICON_DIR" "$APPLICATION_DIR"
+install -m 0644 "$INSTALL_DIR/assets/meshpilot.svg" "$ICON_DIR/meshpilot.svg"
+DESKTOP_EXEC=$(printf '%s' "$INSTALL_DIR/.venv/bin/meshpilot" | sed 's/\\/\\\\/g; s/"/\\"/g')
+cat > "$APPLICATION_DIR/meshpilot.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=MeshPilot
+Comment=Local AI desktop application
+Exec="$DESKTOP_EXEC" --desktop
+Icon=meshpilot
+Terminal=false
+Categories=Utility;Network;
+StartupNotify=true
+EOF
+chmod 0644 "$APPLICATION_DIR/meshpilot.desktop"
+
 say "Installation and production build complete."
 printf '\nNext steps:\n'
 printf '  %s setup\n' "$INSTALL_DIR/.venv/bin/meshpilot"
 printf '  %s doctor\n' "$INSTALL_DIR/.venv/bin/meshpilot"
+printf '  %s --desktop\n' "$INSTALL_DIR/.venv/bin/meshpilot"
 printf '  %s\n' "$INSTALL_DIR/.venv/bin/meshpilot"
 printf '\nThe app listens on http://localhost:8420. Provider keys are optional and use the OS keyring.\n'
+printf 'The Nobara application menu now includes MeshPilot; closing its window minimizes it to the system tray.\n'
 printf 'If you have ~/.local/bin on PATH, you can use: meshpilot\n'

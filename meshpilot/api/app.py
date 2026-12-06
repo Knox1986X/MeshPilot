@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -11,7 +12,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
 from meshpilot.api.routes import chat, files, health, memory, models, search, settings
+from meshpilot.arena.bridge import BridgeStartError, bridge_manager
 from meshpilot.db.database import database
+from meshpilot.llm.runtime import DEFAULT_ARENA_BASE_URL, get_provider_setting
+from meshpilot.local.model import local_model_provider
 
 UI_DIST = Path(__file__).resolve().parents[2] / "ui" / "dist"
 
@@ -19,7 +23,18 @@ UI_DIST = Path(__file__).resolve().parents[2] / "ui" / "dist"
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await database.initialize()
-    yield
+    await settings.load_runtime_provider_settings()
+    if get_provider_setting("arena_base_url") == DEFAULT_ARENA_BASE_URL:
+        try:
+            await bridge_manager.start()
+        except BridgeStartError as exc:
+            logging.getLogger("meshpilot").warning("Arena bridge did not start: %s", exc)
+    local_model_provider.start_idle_monitor()
+    try:
+        yield
+    finally:
+        await local_model_provider.stop_idle_monitor()
+        await bridge_manager.stop()
 
 
 app = FastAPI(

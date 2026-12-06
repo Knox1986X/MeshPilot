@@ -7,6 +7,19 @@
     getModels,
     getProviderHealth,
     getSettings,
+    getSearchHealth,
+    getLocalModelStatus,
+    getDocuments,
+    getRAGStatus,
+    getMemory,
+    createMemory,
+    updateMemory,
+    deleteMemory,
+    uploadDocument as uploadDocumentRequest,
+    deleteDocument as deleteDocumentRequest,
+    downloadLocalModel,
+    uploadLocalModel,
+    retryProvider as retryProviderRequest,
     listChats,
     regenerateChat,
     stopChat,
@@ -31,11 +44,28 @@
   let providerModels = $state([]);
   let providerHealth = $state([]);
   let selectedModel = $state('');
+  let webSearchEnabled = $state(false);
+  let searchHealth = $state({ configured: false, healthy: false, error: 'Search is not configured.' });
   let settings = $state({ google_api_key: { is_set: false }, groq_api_key: { is_set: false } });
-  let googleKey = $state('');
-  let groqKey = $state('');
-  let savingGoogle = $state(false);
-  let savingGroq = $state(false);
+  let secretInputs = $state({ google_api_key: '', groq_api_key: '', arena_api_key: '', openrouter_api_key: '', custom_api_key: '' });
+  let endpointInputs = $state({ arena_base_url: '', arena_bridge_path: '', ollama_base_url: '', custom_base_url: '', custom_model: '', searxng_url: '' });
+  let savingSecret = $state('');
+  let savingEndpoints = $state(false);
+  let localModel = $state({ installed: false, path: '', size_bytes: null });
+  let documents = $state([]);
+  let ragStatus = $state({ document_count: 0, chunk_count: 0, vector_count: 0, semantic_model_loaded: false, lexical_search: true });
+  let documentCollection = $state('default');
+  let uploadingDocument = $state(false);
+  let useKnowledgeBase = $state(false);
+  let useMemory = $state(false);
+  let memoryFacts = $state([]);
+  let memoryKey = $state('');
+  let memoryValue = $state('');
+  let editingMemoryId = $state(null);
+  let savingMemory = $state(false);
+  let downloadingModel = $state(false);
+  let downloadProgress = $state(null);
+  let retryingProvider = $state('');
   let editingIndex = $state(null);
   let activeRequestId = $state(null);
   let bottomAnchor = $state(null);
@@ -52,6 +82,8 @@
   onMount(() => {
     refreshSettings();
     refreshProviders();
+    refreshDocuments();
+    refreshMemory();
     refreshChats();
     routeFromLocation(true);
     window.addEventListener('keydown', onShortcut);
@@ -65,6 +97,16 @@
   async function refreshSettings() {
     try {
       settings = await getSettings();
+      endpointInputs = {
+        arena_base_url: settings.arena_base_url || '',
+        arena_bridge_path: settings.arena_bridge_path || '',
+        ollama_base_url: settings.ollama_base_url || '',
+        custom_base_url: settings.custom_base_url || '',
+        custom_model: settings.custom_model || '',
+        searxng_url: settings.searxng_url || '',
+      };
+      localModel = await getLocalModelStatus();
+      searchHealth = await getSearchHealth();
     } catch (error) {
       errorMessage = error.message;
     }
@@ -82,6 +124,72 @@
         selectedModel = configuredModels[0]?.value || '';
         if (selectedModel) localStorage.setItem('meshpilot:model', selectedModel);
       }
+    } catch (error) {
+      errorMessage = error.message;
+    }
+  }
+
+  async function refreshSearchHealth() {
+    try {
+      searchHealth = await getSearchHealth();
+    } catch (error) {
+      searchHealth = { configured: Boolean(settings.searxng_url), healthy: false, error: error.message };
+    }
+  }
+
+  async function refreshDocuments() {
+    try {
+      const [listed, status] = await Promise.all([getDocuments(), getRAGStatus()]);
+      documents = listed.documents;
+      ragStatus = status;
+      if (!documents.length) useKnowledgeBase = false;
+    } catch (error) {
+      errorMessage = error.message;
+    }
+  }
+
+  async function refreshMemory() {
+    try {
+      memoryFacts = (await getMemory()).facts;
+      if (!memoryFacts.length) useMemory = false;
+    } catch (error) {
+      errorMessage = error.message;
+    }
+  }
+
+  async function saveMemoryFact() {
+    savingMemory = true;
+    errorMessage = '';
+    try {
+      if (editingMemoryId) await updateMemory(editingMemoryId, memoryKey, memoryValue);
+      else await createMemory(memoryKey, memoryValue);
+      memoryKey = '';
+      memoryValue = '';
+      editingMemoryId = null;
+      await refreshMemory();
+      notice = 'Saved local memory.';
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      savingMemory = false;
+    }
+  }
+
+  function editMemoryFact(fact) {
+    editingMemoryId = fact.id;
+    memoryKey = fact.key;
+    memoryValue = fact.value;
+  }
+
+  async function removeMemoryFact(id) {
+    try {
+      await deleteMemory(id);
+      if (editingMemoryId === id) {
+        editingMemoryId = null;
+        memoryKey = '';
+        memoryValue = '';
+      }
+      await refreshMemory();
     } catch (error) {
       errorMessage = error.message;
     }
@@ -237,6 +345,9 @@
         chat_id: chatId,
         request_id: requestId,
         model: selectedModel || null,
+        web_search: webSearchEnabled,
+        use_knowledge_base: useKnowledgeBase,
+        use_memory: useMemory,
         edit_from_message_id: editingMessage?.id || null,
       });
       await readEventStream(stream, (event) => {
@@ -244,6 +355,18 @@
           messages[userIndex].id = event.message.id;
         } else if (event.type === 'token') {
           messages[assistantIndex].content += event.content;
+        } else if (event.type === 'sources') {
+          messages[assistantIndex].sources = event.results || [];
+          notice = event.results?.length ? `Found ${event.results.length} web sources.` : 'No web search results found.';
+        } else if (event.type === 'documents') {
+          messages[assistantIndex].sources = [...(messages[assistantIndex].sources || []), ...(event.results || [])];
+          if (event.results?.length) notice = `Found ${event.results.length} document excerpts.`;
+        } else if (event.type === 'memory') {
+          notice = `Applied ${event.count} saved memory fact${event.count === 1 ? '' : 's'}.`;
+        } else if (event.type === 'knowledge_error') {
+          notice = `Document search unavailable: ${event.message}`;
+        } else if (event.type === 'search_error') {
+          notice = `Web search unavailable: ${event.message}`;
         } else if (event.type === 'error') {
           if (event.reset) messages[assistantIndex].content = '';
           notice = event.message;
@@ -287,8 +410,9 @@
     regenerating = true;
     messages[lastIndex].content = '';
     try {
-      const response = await regenerateChat(chatId, selectedModel);
+      const response = await regenerateChat(chatId, selectedModel, webSearchEnabled, useKnowledgeBase, useMemory);
       messages[lastIndex] = { ...messages[lastIndex], ...response };
+      notice = response.search_warning || response.knowledge_warning || '';
       await refreshChats();
     } catch (error) {
       messages[lastIndex].content = previousContent;
@@ -312,34 +436,138 @@
     }
   }
 
-  async function saveKey(provider) {
-    const field = provider === 'google' ? 'google_api_key' : 'groq_api_key';
-    if (provider === 'google') savingGoogle = true;
-    else savingGroq = true;
+  const keyProviders = [
+    { field: 'arena_api_key', name: 'Arena bridge', priority: '1 · LMArenaBridge', optional: true },
+    { field: 'google_api_key', name: 'Google AI Studio', priority: '2 · Gemini API', optional: false },
+    { field: 'groq_api_key', name: 'Groq', priority: '3 · API', optional: false },
+    { field: 'openrouter_api_key', name: 'OpenRouter', priority: '4 · free models only', optional: true },
+    { field: 'custom_api_key', name: 'Custom endpoint', priority: 'Optional', optional: true },
+  ];
+
+  async function saveKey(field) {
+    savingSecret = field;
     errorMessage = '';
     try {
-      settings = await updateSettings({ [field]: provider === 'google' ? googleKey : groqKey });
-      googleKey = '';
-      groqKey = '';
-      notice = `${provider === 'google' ? 'Google AI Studio' : 'Groq'} key saved to the OS keyring.`;
+      settings = await updateSettings({ [field]: secretInputs[field] });
+      secretInputs[field] = '';
+      const label = keyProviders.find((provider) => provider.field === field)?.name || field;
+      notice = `${label} key saved to the OS keyring.`;
       await refreshProviders();
-      await refreshChats();
     } catch (error) {
       errorMessage = error.message;
     } finally {
-      if (provider === 'google') savingGoogle = false;
-      else savingGroq = false;
+      savingSecret = '';
     }
   }
 
-  async function clearKey(provider) {
-    const field = provider === 'google' ? 'google_api_key' : 'groq_api_key';
+  async function clearKey(field) {
     try {
       settings = await updateSettings({ [field]: '' });
-      notice = `${provider === 'google' ? 'Google AI Studio' : 'Groq'} key removed from the OS keyring.`;
+      notice = 'Key removed from the OS keyring.';
       await refreshProviders();
     } catch (error) {
       errorMessage = error.message;
+    }
+  }
+
+  async function saveProviderSettings() {
+    savingEndpoints = true;
+    errorMessage = '';
+    try {
+      settings = await updateSettings(endpointInputs);
+      searchHealth = await getSearchHealth();
+      notice = 'Provider endpoints saved.';
+      await refreshProviders();
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      savingEndpoints = false;
+    }
+  }
+
+  async function retryOneProvider(name) {
+    retryingProvider = name;
+    try {
+      const result = await retryProviderRequest(name);
+      providerHealth = providerHealth.map((item) => item.provider === name ? { ...item, ...result } : item);
+      notice = `${name} health check: ${result.status}.`;
+      await refreshProviders();
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      retryingProvider = '';
+    }
+  }
+
+  async function uploadDocument(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    uploadingDocument = true;
+    errorMessage = '';
+    try {
+      const indexed = await uploadDocumentRequest(file, documentCollection.trim() || 'default');
+      notice = `Indexed ${indexed.filename}: ${indexed.chunk_count} chunks${indexed.semantic_indexed ? ' with local CPU embeddings' : ' with BM25 (no cached embedding model)'}.`;
+      await refreshDocuments();
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      uploadingDocument = false;
+      input.value = '';
+    }
+  }
+
+  async function removeDocument(id) {
+    try {
+      await deleteDocumentRequest(id);
+      documents = documents.filter((document) => document.id !== id);
+      await refreshDocuments();
+      notice = 'Document and its index deleted.';
+    } catch (error) {
+      errorMessage = error.message;
+    }
+  }
+
+  async function consumeModelProgress(stream, successMessage) {
+    await readEventStream(stream, (event) => {
+      downloadProgress = event;
+      if (event.type === 'error') errorMessage = event.message;
+      if (event.type === 'done') {
+        notice = successMessage;
+        localModel = { installed: true, path: event.path, size_bytes: event.downloaded_bytes };
+      }
+    });
+  }
+
+  async function downloadModel() {
+    downloadingModel = true;
+    downloadProgress = { type: 'progress', percent: 0, downloaded_bytes: 0 };
+    errorMessage = '';
+    try {
+      await consumeModelProgress(await downloadLocalModel(), 'Local Qwen3 model downloaded and ready.');
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      downloadingModel = false;
+      await refreshProviders();
+    }
+  }
+
+  async function uploadModel(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    downloadingModel = true;
+    downloadProgress = { type: 'progress', percent: 0, downloaded_bytes: 0 };
+    errorMessage = '';
+    try {
+      await consumeModelProgress(await uploadLocalModel(file), 'Uploaded GGUF model is ready.');
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      downloadingModel = false;
+      input.value = '';
+      await refreshProviders();
     }
   }
 </script>
@@ -392,15 +620,15 @@
     <div class="mt-5 border-t border-white/5 px-2 pt-4 max-[760px]:hidden">
       <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">Provider priority</p>
       <div class="mt-3 space-y-2">
-        {#each ['google', 'groq'] as provider}
+        {#each ['arena', 'google', 'groq', 'openrouter', 'ollama', 'custom', 'local'] as provider}
           {@const state = providerHealth.find((item) => item.provider === provider)}
           <div class="flex items-center gap-2 text-xs text-slate-400">
-            <span class="h-1.5 w-1.5 rounded-full" class:bg-emerald-400={state?.configured} class:bg-slate-600={!state?.configured}></span>
-            <span class="capitalize">{provider === 'google' ? 'Google AI Studio' : 'Groq'}</span>
+            <span class="h-1.5 w-1.5 rounded-full" class:bg-emerald-400={state?.status === 'ok'} class:bg-amber-400={state?.status === 'degraded'} class:bg-slate-600={!state || state.status === 'down'}></span>
+            <span class="capitalize">{provider === 'google' ? 'Google AI Studio' : provider}</span>
           </div>
         {/each}
       </div>
-      <p class="mt-5 text-[10px] text-slate-600">Phase 3 · Full chat</p>
+      <p class="mt-5 text-[10px] text-slate-600">Phase 4 · Provider failover</p>
     </div>
   </aside>
 
@@ -433,7 +661,7 @@
               <div class="my-auto flex min-h-[45vh] flex-col items-center justify-center text-center">
                 <div class="mb-5 grid h-16 w-16 place-items-center rounded-2xl border border-cyan-300/15 bg-cyan-300/5 text-2xl text-cyan-200">✳</div>
                 <h1 class="text-2xl font-semibold tracking-tight">A better way to work with AI.</h1>
-                <p class="mt-3 max-w-md text-sm leading-6 text-slate-500">Add a Google AI Studio or Groq API key in Settings. MeshPilot will try providers in order and fail over automatically.</p>
+                <p class="mt-3 max-w-md text-sm leading-6 text-slate-500">Configure any provider in Settings. MeshPilot follows the priority order, honors your selected model first, and keeps automatic fallback enabled.</p>
                 <button onclick={() => navigate('/settings')} class="mt-6 rounded-lg border border-cyan-300/20 px-4 py-2.5 text-sm text-cyan-200 transition hover:bg-cyan-300/10">Configure providers</button>
               </div>
             {/if}
@@ -453,6 +681,24 @@
                       <div class="markdown-content" onclick={copyCode} role="presentation">{@html renderMarkdown(message.content)}</div>
                     {/if}
                   </div>
+                  {#if message.role === 'assistant' && message.sources?.length}
+                    <div class="mt-2 space-y-2 rounded-lg border border-white/5 bg-white/[0.02] p-3" aria-label="Web search sources">
+                      <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Web sources</p>
+                      {#each message.sources as source, sourceIndex (`${source.kind}-${source.url || source.document_id}-${sourceIndex}`)}
+                        {#if source.kind === 'document'}
+                          <div class="block rounded-md text-xs">
+                            <span class="text-violet-200">Document · {source.title}</span>
+                            {#if source.snippet}<span class="mt-1 block line-clamp-2 text-slate-500">{source.snippet}</span>{/if}
+                          </div>
+                        {:else}
+                          <a href={source.url} target="_blank" rel="noopener noreferrer" class="block rounded-md text-xs hover:bg-white/[0.03]">
+                            <span class="text-cyan-200">[{sourceIndex + 1}] {source.title}</span>
+                            {#if source.snippet}<span class="mt-1 block line-clamp-2 text-slate-500">{source.snippet}</span>{/if}
+                          </a>
+                        {/if}
+                      {/each}
+                    </div>
+                  {/if}
                   {#if message.role === 'user' && message.id && !sending}
                     <button onclick={() => editMessage(index)} class="mt-1 px-1 text-[11px] text-slate-600 hover:text-cyan-200">Edit and resend</button>
                   {/if}
@@ -498,8 +744,22 @@
                 aria-label="Message MeshPilot"
                 class="max-h-48 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 text-slate-100 outline-none placeholder:text-slate-600"
               ></textarea>
-              <div class="flex items-center justify-between px-1 pt-2">
-                <span class="text-[11px] text-slate-600">Ctrl + Enter to send · Ctrl + K for a new chat</span>
+              <div class="flex items-center justify-between gap-3 px-1 pt-2">
+                <div class="flex min-w-0 items-center gap-3">
+                  <label class="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400" title={searchHealth.healthy ? 'Include SearXNG search results as untrusted user-turn context' : searchHealth.error || 'Configure SearXNG in Settings'}>
+                    <input type="checkbox" bind:checked={webSearchEnabled} disabled={!searchHealth.configured} class="accent-cyan-300" />
+                    Web search
+                  </label>
+                  <label class="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400" title="Use indexed local files as untrusted context for this turn">
+                    <input type="checkbox" bind:checked={useKnowledgeBase} disabled={!documents.length} class="accent-violet-300" />
+                    Documents {#if documents.length}<span class="text-slate-600">({documents.length})</span>{/if}
+                  </label>
+                  <label class="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400" title="Use relevant saved facts as untrusted context for this turn">
+                    <input type="checkbox" bind:checked={useMemory} disabled={!memoryFacts.length} class="accent-emerald-300" />
+                    Memory
+                  </label>
+                  <span class="truncate text-[11px] text-slate-600 max-[520px]:hidden">Ctrl + Enter to send · Ctrl + K for a new chat</span>
+                </div>
                 {#if sending}
                   <button onclick={stopGeneration} class="rounded-lg border border-rose-300/25 px-3.5 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-300/10">Stop</button>
                 {:else}
@@ -517,57 +777,151 @@
           <div class="mb-8">
             <h1 class="text-2xl font-semibold tracking-tight">Provider settings</h1>
             <p class="mt-2 text-sm leading-6 text-slate-500">API keys are stored only in your operating system keyring. MeshPilot never writes them to SQLite or returns key values to the browser.</p>
+            {#if settings.keyring_available === false}<p class="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/5 px-3 py-2 text-xs text-amber-200">The OS keyring is unavailable. Endpoint settings remain editable, but API key changes require a working keyring service.</p>{/if}
           </div>
 
           <div class="space-y-4">
-            <section class="settings-card">
-              <div class="flex items-start justify-between gap-4">
-                <div>
-                  <h2 class="font-medium text-slate-100">Google AI Studio</h2>
-                  <p class="mt-1 text-xs text-slate-500">Priority 1 · Gemini 2.5 Flash</p>
+            {#each keyProviders as provider (provider.field)}
+              <section class="settings-card">
+                <div class="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 class="font-medium text-slate-100">{provider.name}</h2>
+                    <p class="mt-1 text-xs text-slate-500">{provider.priority}</p>
+                  </div>
+                  <span class="status-pill" class:status-ready={settings[provider.field]?.is_set}>{settings[provider.field]?.is_set ? 'Key saved' : provider.optional ? 'Optional' : 'Not configured'}</span>
                 </div>
-                <span class="status-pill" class:status-ready={settings.google_api_key?.is_set}>{settings.google_api_key?.is_set ? 'Key saved' : 'Not configured'}</span>
-              </div>
-              <div class="mt-5 flex gap-2 max-[520px]:flex-col">
-                <input bind:value={googleKey} type="password" autocomplete="new-password" placeholder={settings.google_api_key?.is_set ? 'Enter a replacement key' : 'Paste your API key'} class="key-input" aria-label="Google AI Studio API key" />
-                <button onclick={() => saveKey('google')} disabled={!googleKey || savingGoogle} class="settings-button">{savingGoogle ? 'Saving…' : 'Save key'}</button>
-                {#if settings.google_api_key?.is_set}<button onclick={() => clearKey('google')} class="clear-button">Remove</button>{/if}
-              </div>
-            </section>
-
-            <section class="settings-card">
-              <div class="flex items-start justify-between gap-4">
-                <div>
-                  <h2 class="font-medium text-slate-100">Groq</h2>
-                  <p class="mt-1 text-xs text-slate-500">Priority 2 · OpenAI-compatible API</p>
+                <div class="mt-5 flex gap-2 max-[520px]:flex-col">
+                  <input bind:value={secretInputs[provider.field]} type="password" autocomplete="new-password" placeholder={settings[provider.field]?.is_set ? 'Enter a replacement key' : 'Paste API key'} class="key-input" aria-label={`${provider.name} API key`} />
+                  <button onclick={() => saveKey(provider.field)} disabled={!secretInputs[provider.field] || savingSecret === provider.field} class="settings-button">{savingSecret === provider.field ? 'Saving…' : 'Save key'}</button>
+                  {#if settings[provider.field]?.is_set}<button onclick={() => clearKey(provider.field)} class="clear-button">Remove</button>{/if}
                 </div>
-                <span class="status-pill" class:status-ready={settings.groq_api_key?.is_set}>{settings.groq_api_key?.is_set ? 'Key saved' : 'Not configured'}</span>
-              </div>
-              <div class="mt-5 flex gap-2 max-[520px]:flex-col">
-                <input bind:value={groqKey} type="password" autocomplete="new-password" placeholder={settings.groq_api_key?.is_set ? 'Enter a replacement key' : 'Paste your API key'} class="key-input" aria-label="Groq API key" />
-                <button onclick={() => saveKey('groq')} disabled={!groqKey || savingGroq} class="settings-button">{savingGroq ? 'Saving…' : 'Save key'}</button>
-                {#if settings.groq_api_key?.is_set}<button onclick={() => clearKey('groq')} class="clear-button">Remove</button>{/if}
-              </div>
-            </section>
+              </section>
+            {/each}
           </div>
+
+          <section class="settings-card mt-4">
+            <h2 class="font-medium text-slate-100">Provider endpoints</h2>
+            <p class="mt-1 text-xs text-slate-500">Local services are optional. Credentials in URLs are rejected.</p>
+            <div class="mt-4 grid gap-3 md:grid-cols-2">
+              <label class="text-xs text-slate-400">Arena API base URL<input bind:value={endpointInputs.arena_base_url} class="key-input mt-1 w-full" /></label>
+              <label class="text-xs text-slate-400">Local LMArenaBridge clone path<input bind:value={endpointInputs.arena_bridge_path} class="key-input mt-1 w-full" placeholder="Auto-detect if empty" /></label>
+              <label class="text-xs text-slate-400">Ollama OpenAI URL<input bind:value={endpointInputs.ollama_base_url} class="key-input mt-1 w-full" /></label>
+              <label class="text-xs text-slate-400">Custom OpenAI-compatible URL<input bind:value={endpointInputs.custom_base_url} class="key-input mt-1 w-full" /></label>
+              <label class="text-xs text-slate-400">Custom model ID<input bind:value={endpointInputs.custom_model} class="key-input mt-1 w-full" placeholder="Discover automatically if blank" /></label>
+              <label class="text-xs text-slate-400">SearXNG web search URL<input bind:value={endpointInputs.searxng_url} class="key-input mt-1 w-full" placeholder="http://127.0.0.1:8080" /></label>
+            </div>
+            <div class="mt-4 flex items-center justify-between gap-3">
+              <p class="text-xs text-slate-500">Bridge {settings.arena_bridge_installed ? 'installed' : 'not detected'} · {settings.arena_bridge_running ? 'running' : 'stopped'} · Search {searchHealth.healthy ? 'healthy' : searchHealth.configured ? 'unavailable' : 'not configured'}</p>
+              <div class="flex gap-2">
+                <button onclick={refreshSearchHealth} class="clear-button">Check search</button>
+                <button onclick={saveProviderSettings} disabled={savingEndpoints} class="settings-button">{savingEndpoints ? 'Saving…' : 'Save endpoints'}</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-card mt-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 class="font-medium text-slate-100">Local document knowledge base</h2>
+                <p class="mt-1 text-xs text-slate-500">PDF, DOCX, TXT, Markdown, and HTML · up to 15 MiB each · originals are not retained.</p>
+                <p class="mt-1 text-xs text-slate-600">{ragStatus.document_count} documents · {ragStatus.chunk_count} chunks · {ragStatus.vector_count} vectors · {ragStatus.semantic_model_loaded ? 'CPU embeddings loaded' : 'BM25 lexical search available'}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <input bind:value={documentCollection} maxlength="64" class="key-input w-40" aria-label="Document collection" placeholder="Collection" />
+                <label class="settings-button cursor-pointer">{uploadingDocument ? 'Indexing…' : 'Add document'}
+                  <input type="file" accept=".pdf,.docx,.txt,.md,.markdown,.html,.htm" onchange={uploadDocument} disabled={uploadingDocument} class="sr-only" />
+                </label>
+              </div>
+            </div>
+            {#if documents.length}
+              <div class="mt-4 divide-y divide-white/5">
+                {#each documents as document (document.id)}
+                  <div class="flex items-center justify-between gap-3 py-2.5 text-xs">
+                    <div class="min-w-0">
+                      <p class="truncate text-slate-200">{document.filename}</p>
+                      <p class="mt-0.5 text-slate-600">{document.collection} · {document.chunk_count} chunks · {((document.size_bytes || 0) / 1024).toFixed(0)} KiB</p>
+                    </div>
+                    <button onclick={() => removeDocument(document.id)} class="clear-button">Delete</button>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <p class="mt-4 text-xs text-slate-600">No indexed documents yet. Add files to enable the per-turn Documents option in chat.</p>
+            {/if}
+          </section>
+
+          <section class="settings-card mt-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 class="font-medium text-slate-100">Cross-chat memory</h2>
+                <p class="mt-1 text-xs text-slate-500">Only facts you add are stored locally. Enable Memory per turn to retrieve relevant facts.</p>
+                <p class="mt-1 text-xs text-slate-600">{memoryFacts.length} of 100 facts · credentials and API keys are blocked.</p>
+              </div>
+            </div>
+            <form onsubmit={(event) => { event.preventDefault(); saveMemoryFact(); }} class="mt-4 grid gap-2 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)_auto]">
+              <input bind:value={memoryKey} maxlength="80" required class="key-input" aria-label="Memory name" placeholder="Name, e.g. Preferred language" />
+              <input bind:value={memoryValue} maxlength="1000" required class="key-input" aria-label="Memory value" placeholder="Fact to remember" />
+              <div class="flex gap-2">
+                <button type="submit" disabled={savingMemory || !memoryKey.trim() || !memoryValue.trim()} class="settings-button">{savingMemory ? 'Saving…' : editingMemoryId ? 'Update fact' : 'Add fact'}</button>
+                {#if editingMemoryId}<button type="button" onclick={() => { editingMemoryId = null; memoryKey = ''; memoryValue = ''; }} class="clear-button">Cancel</button>{/if}
+              </div>
+            </form>
+            {#if memoryFacts.length}
+              <div class="mt-3 divide-y divide-white/5">
+                {#each memoryFacts as fact (fact.id)}
+                  <div class="flex items-start justify-between gap-3 py-3 text-xs">
+                    <div class="min-w-0"><p class="font-medium text-slate-200">{fact.key}</p><p class="mt-1 whitespace-pre-wrap break-words text-slate-500">{fact.value}</p></div>
+                    <div class="flex shrink-0 gap-2"><button onclick={() => editMemoryFact(fact)} class="clear-button">Edit</button><button onclick={() => removeMemoryFact(fact.id)} class="clear-button">Delete</button></div>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <p class="mt-4 text-xs text-slate-600">No saved facts. Memory is never inferred or added automatically.</p>
+            {/if}
+          </section>
+
+          <section class="settings-card mt-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="font-medium text-slate-100">Local Qwen3 fallback</h2>
+                <p class="mt-1 text-xs text-slate-500">CPU-only inference, loaded on demand and unloaded after 10 idle minutes.</p>
+              </div>
+              <span class="status-pill" class:status-ready={localModel.installed}>{localModel.installed ? 'Model installed' : 'Not downloaded'}</span>
+            </div>
+            <p class="mt-3 break-all text-xs text-slate-600">{localModel.path || 'Model path unavailable'}</p>
+            {#if downloadingModel}
+              <p class="mt-3 text-xs text-cyan-200" role="status">Model transfer: {downloadProgress?.percent ?? '…'}% ({((downloadProgress?.downloaded_bytes || 0) / 1048576).toFixed(1)} MiB)</p>
+            {/if}
+            <div class="mt-4 flex flex-wrap gap-2">
+              <button onclick={downloadModel} disabled={downloadingModel || localModel.installed} class="settings-button">{downloadingModel ? 'Downloading…' : localModel.installed ? 'Model ready' : 'Download Qwen3 GGUF'}</button>
+              <label class="settings-button cursor-pointer">Upload GGUF
+                <input type="file" accept=".gguf,application/octet-stream" onchange={uploadModel} disabled={downloadingModel || localModel.installed} class="sr-only" />
+              </label>
+            </div>
+            <p class="mt-2 text-[11px] text-slate-600">No model is downloaded automatically. Choose a local GGUF or start an explicit multi-gigabyte download.</p>
+          </section>
 
           <div class="mt-8 rounded-xl border border-white/5 bg-white/[0.02] p-5">
             <div class="flex items-center justify-between">
               <div>
                 <h2 class="text-sm font-medium">Provider availability</h2>
-                <p class="mt-1 text-xs text-slate-500">A health check contacts configured providers.</p>
+                <p class="mt-1 text-xs text-slate-500">Providers are tried in priority order, with fallback retained after your selected model.</p>
               </div>
               <button onclick={refreshProviders} class="text-xs text-cyan-200 hover:text-cyan-100">Check now</button>
             </div>
             <div class="mt-4 divide-y divide-white/5">
               {#each providerModels as provider}
                 {@const health = providerHealth.find((item) => item.provider === provider.provider)}
-                <div class="flex items-center justify-between py-3 text-sm">
-                  <div>
+                <div class="flex items-center justify-between gap-3 py-3 text-sm">
+                  <div class="min-w-0">
                     <span class="capitalize text-slate-200">{provider.provider === 'google' ? 'Google AI Studio' : provider.provider}</span>
-                    <span class="ml-2 text-xs text-slate-600">{provider.models.join(', ')}</span>
+                    <span class="ml-2 break-words text-xs text-slate-600">{provider.models.join(', ')}</span>
+                    {#if health?.last_error}<p class="mt-1 text-[11px] text-rose-300/80">{health.last_error}</p>{/if}
                   </div>
-                  <span class="text-xs" class:text-emerald-300={provider.configured && health?.status === 'ok'} class:text-amber-300={provider.configured && health?.status === 'degraded'} class:text-slate-500={!provider.configured}>{health?.status || (provider.configured ? 'unknown' : 'not configured')}</span>
+                  <div class="flex shrink-0 items-center gap-3">
+                    <span class="text-xs" class:text-emerald-300={health?.status === 'ok'} class:text-amber-300={health?.status === 'degraded'} class:text-slate-500={!provider.configured}>{health?.status || (provider.configured ? 'unknown' : 'not configured')}</span>
+                    <button onclick={() => retryOneProvider(provider.provider)} disabled={retryingProvider === provider.provider} class="text-[11px] text-cyan-200 hover:text-cyan-100 disabled:opacity-40">{retryingProvider === provider.provider ? 'Retrying…' : 'Retry'}</button>
+                  </div>
                 </div>
               {/each}
             </div>

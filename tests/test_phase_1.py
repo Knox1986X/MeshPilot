@@ -9,16 +9,6 @@ from meshpilot.api.app import app
 @pytest.mark.parametrize(
     ("method", "path", "body"),
     [
-        ("post", "/api/search", {}),
-        ("get", "/api/search/cache", None),
-        ("post", "/api/files/upload", None),
-        ("get", "/api/files", None),
-        ("get", "/api/files/collections", None),
-        ("delete", "/api/files/document-1", None),
-        ("get", "/api/memory", None),
-        ("post", "/api/memory", {}),
-        ("put", "/api/memory/fact-1", {}),
-        ("delete", "/api/memory/fact-1", None),
         ("get", "/api/stats", None),
         ("get", "/api/health", None),
     ],

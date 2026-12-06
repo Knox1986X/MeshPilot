@@ -35,6 +35,9 @@ class Database:
             connection.row_factory = aiosqlite.Row
             await connection.execute("PRAGMA journal_mode=WAL;")
             await connection.execute("PRAGMA foreign_keys=ON;")
+            # sqlite-vec is loaded on each connection so ordinary requests can
+            # insert/search vectors, not only apply schema migrations.
+            await connection._execute(sqlite_vec.load, connection._conn)
             try:
                 yield connection
                 await connection.commit()
@@ -45,10 +48,7 @@ class Database:
     async def initialize(self) -> None:
         """Create the migration ledger and apply SQL files in lexical order."""
         async with self.connect() as connection:
-            # Phase 1 creates the full declared schema. Load sqlite-vec only for
-            # this migration connection; normal connection loading and vector
-            # retrieval are implemented with the Phase 6 RAG work.
-            await connection._execute(sqlite_vec.load, connection._conn)
+            # Apply the full schema, including the optional-use vector table.
             await connection.execute(
                 "CREATE TABLE IF NOT EXISTS schema_migrations "
                 "(name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));"

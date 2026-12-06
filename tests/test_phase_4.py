@@ -1,0 +1,201 @@
+"""Phase 4 provider failover, secure settings, bridge, and local model tests."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncGenerator, Iterator
+from pathlib import Path
+from typing import Any
+
+from fastapi.testclient import TestClient
+import httpx
+import pytest
+
+from meshpilot.api.app import app
+from meshpilot.api.routes import models as models_route
+from meshpilot.api.routes import settings as settings_route
+from meshpilot.arena.bridge import BridgeManager
+from meshpilot.db.database import Database
+from meshpilot.llm.base import LLMProvider, ProviderError
+from meshpilot.llm.providers.arena import ArenaProvider
+from meshpilot.llm.providers.openai_compat import OpenAICompatibleProvider
+from meshpilot.llm.providers.openrouter import OpenRouterProvider
+from meshpilot.llm.router import LLMRouter
+from meshpilot.local.model import LocalModelProvider
+
+
+class StubProvider(LLMProvider):
+    def __init__(self, name: str, *, available: bool = True) -> None:
+        self.name = name
+        self.secret_name = f"{name}_key"
+        self.default_model = f"{name}-model"
+        self.available = available
+        self.calls: list[str] = []
+
+    def is_configured(self) -> bool:
+        return True
+
+    def available_models(self) -> list[str]:
+        return [self.default_model]
+
+    async def is_available(self) -> bool:
+        return self.available
+
+    async def health_check(self) -> bool:
+        return self.available
+
+    async def chat(self, messages: list[dict[str, str]], model: str, stream: bool, **kwargs: Any) -> AsyncGenerator[str, None]:
+        self.calls.append(model)
+        yield self.name
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def test_phase_four_provider_priority_and_selected_provider_keeps_fallback() -> None:
+    router = LLMRouter(providers=[StubProvider("arena"), StubProvider("google"), StubProvider("groq")])
+    ordered, preferred, model = router._provider_order("groq:chosen-model")
+    assert preferred == "groq"
+    assert model == "chosen-model"
+    assert [provider.name for provider in ordered] == ["groq", "arena", "google"]
+
+
+def test_phase_four_fallback_after_unavailable_provider(tmp_path: Path) -> None:
+    async def run() -> None:
+        first = StubProvider("arena", available=False)
+        second = StubProvider("google")
+        router = LLMRouter(db=Database(tmp_path / "phase4-fallback.db"), providers=[first, second])
+        await router.db.initialize()
+        events = [event async for event in router.events([{"role": "user", "content": "hello"}])]
+        assert any(event.get("type") == "done" and event["usage"]["provider"] == "google" for event in events)
+        assert first.calls == []
+        assert second.calls == ["google-model"]
+
+    asyncio.run(run())
+
+
+def test_openrouter_filters_only_free_model_ids() -> None:
+    provider = OpenRouterProvider()
+    models = provider._parse_model_list({"data": [
+        {"id": "vendor/free-model:free"},
+        {"id": "vendor/paid-model"},
+    ]})
+    assert models == ["vendor/free-model:free"]
+
+
+def test_arena_daily_credit_error_uses_long_cooldown() -> None:
+    provider = ArenaProvider()
+    response = httpx.Response(
+        429,
+        json={"error": {"message": "Your daily credits have been exhausted"}},
+        request=httpx.Request("POST", "http://localhost/api/v1/chat/completions"),
+    )
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(provider._check_response(response))
+    assert error.value.retryable is False
+    assert error.value.cooldown_seconds == 3600
+
+
+def test_openai_stream_content_parser() -> None:
+    assert OpenAICompatibleProvider._extract_content(
+        '{"choices":[{"delta":{"content":"hello"}}]}', stream=True
+    ) == "hello"
+
+
+def test_custom_base_url_rejects_credentials(client: TestClient) -> None:
+    response = client.put("/api/settings", json={"custom_base_url": "https://user:password@example.test/v1"})
+    assert response.status_code == 422
+    assert "credentials" in response.json()["detail"]
+
+
+def test_settings_keep_new_keys_in_keyring_and_urls_in_sqlite(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret_store: dict[str, str] = {}
+    monkeypatch.setattr(settings_route, "get_secret", lambda key: secret_store.get(key))
+    monkeypatch.setattr(settings_route, "set_secret", lambda key, value: secret_store.__setitem__(key, value))
+    monkeypatch.setattr(settings_route, "delete_secret", lambda key: secret_store.pop(key, None))
+    response = client.put("/api/settings", json={
+        "openrouter_api_key": "private-test-key",
+        "ollama_base_url": "http://127.0.0.1:11434/v1",
+    })
+    assert response.status_code == 200
+    assert "private-test-key" not in response.text
+    assert secret_store["openrouter_api_key"] == "private-test-key"
+    assert response.json()["ollama_base_url"] == "http://127.0.0.1:11434/v1"
+
+
+def test_settings_remain_readable_when_os_keyring_is_unavailable(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unavailable(_key: str) -> None:
+        raise RuntimeError("keyring backend is unavailable")
+
+    monkeypatch.setattr(settings_route, "get_secret", unavailable)
+    response = client.get("/api/settings")
+    assert response.status_code == 200
+    assert response.json()["keyring_available"] is False
+    assert response.json()["google_api_key"] == {"is_set": False}
+
+
+def test_local_model_load_is_lazy_and_cpu_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    model_path = tmp_path / "qwen.gguf"
+    model_path.write_bytes(b"fake")
+    provider = LocalModelProvider(model_path)
+    assert provider._model is None
+    assert provider.is_configured()
+    captured: dict[str, Any] = {}
+
+    class FakeLlama:
+        def __init__(self, **kwargs: Any) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setitem(__import__("sys").modules, "llama_cpp", type("Module", (), {"Llama": FakeLlama})())
+    provider._load_model_sync()
+    assert captured["n_gpu_layers"] == 0
+    assert captured["model_path"] == str(model_path)
+
+
+def test_local_model_download_is_not_started_automatically(tmp_path: Path) -> None:
+    provider = LocalModelProvider(tmp_path / "not-downloaded.gguf")
+    assert not provider.model_path.exists()
+    assert provider._model is None
+
+
+def test_bridge_only_detects_valid_clone_and_prepares_uvicorn_command(tmp_path: Path) -> None:
+    root = tmp_path / "bridge"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "main.py").write_text("app = None", encoding="utf-8")
+    manager = BridgeManager()
+    manager._clone_candidates = lambda: [root]  # type: ignore[method-assign]
+    command = manager._command()
+    assert manager.is_installed()
+    assert command is not None
+    assert command[0][:4] == [command[0][0], "-m", "uvicorn", "src.main:app"]
+    assert "--port" in command[0]
+
+
+def test_local_model_upload_stream_reports_progress_and_installs(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "uploaded.gguf"
+    monkeypatch.setattr(models_route.local_model_provider, "model_path", target)
+    response = client.post(
+        "/api/local/model/upload",
+        files={"file": ("small.gguf", b"GGUFmockdata", "application/octet-stream")},
+    )
+    assert response.status_code == 200
+    assert '"type": "progress"' in response.text
+    assert '"type": "done"' in response.text
+    assert target.read_bytes() == b"GGUFmockdata"
+
+
+def test_local_model_upload_rejects_invalid_gguf(client: TestClient) -> None:
+    response = client.post(
+        "/api/local/model/upload",
+        files={"file": ("invalid.gguf", b"not-a-model", "application/octet-stream")},
+    )
+    assert response.status_code == 422

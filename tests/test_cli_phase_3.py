@@ -9,8 +9,10 @@ from meshpilot.cli import main as cli
 
 def test_setup_saves_credentials_only_to_keyring(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     stored: dict[str, str] = {}
-    values = iter(("google-secret", ""))
+    values = iter(("google-secret", "", "", "", ""))
+    answers = iter(("", "", "", "n"))
     monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt: next(values))
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
     monkeypatch.setattr(cli, "set_secret", lambda key, value: stored.__setitem__(key, value))
     monkeypatch.setattr(cli, "get_secret", lambda key: stored.get(key))
 

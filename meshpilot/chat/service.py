@@ -41,6 +41,7 @@ class ChatService:
         tokens_in: int | None = None,
         tokens_out: int | None = None,
         latency_ms: int | None = None,
+        sources: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         message_id = str(uuid.uuid4())
         async with self.db.connect() as connection:
@@ -53,6 +54,25 @@ class ChatService:
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (message_id, chat_id, role, content, provider, model, tokens_in, tokens_out, latency_ms),
             )
+            if sources:
+                await connection.executemany(
+                    "INSERT INTO message_sources "
+                    "(message_id, source_index, title, url, snippet, source_kind, document_id, chunk_index) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        (
+                            message_id,
+                            index,
+                            source["title"],
+                            source.get("url", ""),
+                            source["snippet"],
+                            source.get("kind", "web"),
+                            source.get("document_id"),
+                            source.get("chunk_index"),
+                        )
+                        for index, source in enumerate(sources)
+                    ],
+                )
             await connection.execute(
                 "UPDATE chats SET updated_at = datetime('now') WHERE id = ?", (chat_id,)
             )
@@ -69,7 +89,26 @@ class ChatService:
                 "SELECT * FROM messages WHERE chat_id = ? ORDER BY rowid ASC", (chat_id,)
             )
             rows = await cursor.fetchall()
-        return [dict(row) for row in rows]
+            message_ids = [row["id"] for row in rows]
+            sources_by_message: dict[str, list[dict[str, str]]] = {message_id: [] for message_id in message_ids}
+            if message_ids:
+                cursor = await connection.execute(
+                    "SELECT sources.message_id, sources.title, sources.url, sources.snippet, "
+                    "sources.source_kind, sources.document_id, sources.chunk_index "
+                    "FROM message_sources AS sources JOIN messages ON messages.id = sources.message_id "
+                    "WHERE messages.chat_id = ? ORDER BY messages.rowid, sources.source_index",
+                    (chat_id,),
+                )
+                for source in await cursor.fetchall():
+                    sources_by_message[source["message_id"]].append({
+                        "title": source["title"],
+                        "url": source["url"],
+                        "snippet": source["snippet"],
+                        "kind": source["source_kind"],
+                        "document_id": source["document_id"],
+                        "chunk_index": source["chunk_index"],
+                    })
+        return [{**dict(row), "sources": sources_by_message[row["id"]]} for row in rows]
 
     async def list_chats(self) -> list[dict[str, Any]]:
         async with self.db.connect() as connection:

@@ -19,6 +19,7 @@ dependencies = [
   "tenacity>=8.2,<10.0",
   "keyring>=24.3,<26.0",
   "pydantic>=2.6,<3.0",
+  "python-multipart>=0.0.18,<1.0",
   "tiktoken>=0.6,<1.0",
   "sqlite-vec>=0.1.1,<1.0",
   "rank-bm25>=0.2.2,<1.0",
@@ -31,6 +32,7 @@ dependencies = [
 local = [
   "llama-cpp-python>=0.2.70,<1.0",
   "sentence-transformers>=2.6,<6.0",
+  "huggingface-hub>=0.23,<2.0",
 ]
 dev = [
   "pytest>=8.0,<9.0",

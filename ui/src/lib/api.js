@@ -37,6 +37,87 @@ export function getProviderHealth() {
   return jsonRequest('/providers/health');
 }
 
+export function searchWeb(query, max_results = 5) {
+  return jsonRequest('/search', { method: 'POST', body: JSON.stringify({ query, max_results }) });
+}
+
+export function getSearchHealth() {
+  return jsonRequest('/search/health');
+}
+
+export function retryProvider(provider) {
+  return jsonRequest(`/providers/${encodeURIComponent(provider)}/retry`, { method: 'POST' });
+}
+
+export function getLocalModelStatus() {
+  return jsonRequest('/local/model/status');
+}
+
+export function getDocuments() {
+  return jsonRequest('/files');
+}
+
+export function getRAGStatus() {
+  return jsonRequest('/files/status');
+}
+
+export async function uploadDocument(file, collection = 'default') {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  form.append('collection', collection);
+  const response = await fetch(`${API_ROOT}/files/upload`, { method: 'POST', body: form });
+  if (!response.ok) {
+    let detail = `Document upload failed (${response.status})`;
+    try { detail = (await response.json()).detail || detail; } catch { /* use fallback */ }
+    throw new Error(detail);
+  }
+  return response.json();
+}
+
+export function deleteDocument(id) {
+  return jsonRequest(`/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function getMemory() {
+  return jsonRequest('/memory');
+}
+
+export function createMemory(key, value) {
+  return jsonRequest('/memory', { method: 'POST', body: JSON.stringify({ key, value }) });
+}
+
+export function updateMemory(id, key, value) {
+  return jsonRequest(`/memory/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ key, value }) });
+}
+
+export function deleteMemory(id) {
+  return jsonRequest(`/memory/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function downloadLocalModel() {
+  const response = await fetch(`${API_ROOT}/local/model/download`, { method: 'POST' });
+  if (!response.ok) {
+    let detail = `Model download failed (${response.status})`;
+    try { detail = (await response.json()).detail || detail; } catch { /* use fallback */ }
+    throw new Error(detail);
+  }
+  if (!response.body) throw new Error('Streaming response is unavailable in this browser');
+  return response.body;
+}
+
+export async function uploadLocalModel(file) {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const response = await fetch(`${API_ROOT}/local/model/upload`, { method: 'POST', body: form });
+  if (!response.ok) {
+    let detail = `Model upload failed (${response.status})`;
+    try { detail = (await response.json()).detail || detail; } catch { /* use fallback */ }
+    throw new Error(detail);
+  }
+  if (!response.body) throw new Error('Streaming response is unavailable in this browser');
+  return response.body;
+}
+
 export function listChats() {
   return jsonRequest('/chats');
 }
@@ -60,10 +141,10 @@ export function deleteChat(id) {
   return jsonRequest(`/chats/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function regenerateChat(chat_id, model) {
+export function regenerateChat(chat_id, model, web_search = false, use_knowledge_base = false, use_memory = false) {
   return jsonRequest('/chat/regenerate', {
     method: 'POST',
-    body: JSON.stringify({ chat_id, model: model || null }),
+    body: JSON.stringify({ chat_id, model: model || null, web_search, use_knowledge_base, use_memory }),
   });
 }
 

@@ -2,29 +2,37 @@
 
 MeshPilot is a free, modular desktop AI aggregator for CachyOS and other Linux systems. It runs locally, uses SQLite in WAL mode, and serves a Svelte frontend from FastAPI.
 
-## Current capabilities (Phase 3 — MVP)
+## Current capabilities (Phase 7)
 
-- Persistent chats and messages in SQLite, with automatic short titles
-- Google AI Studio → Groq provider failover with retry and health tracking
-- Streaming chat with cancellation, model selection, regeneration, and edit/resend
-- Provider credentials stored exclusively in the operating system keyring
+- Persistent chats and messages in SQLite WAL mode, with automatic short titles
+- Provider priority and failover: Arena → Google AI Studio → Groq → OpenRouter free models → optional Ollama/custom endpoints → local Qwen3
+- A selected model chooses the first provider without disabling fallback
+- Streaming chat with cancellation, regeneration, editing, model selection, provider health and manual retry
+- Provider credentials stored exclusively in the operating system keyring; non-secret endpoint settings are stored in SQLite
+- Managed local LMArenaBridge discovery/start/stop; an unverified upstream CLI is not executed
+- Optional lazy-loaded CPU-only Qwen3 GGUF inference with idle unload, explicit Hub download, or user-selected GGUF upload with SSE progress
+- Optional SearXNG web search with SQLite caching, source citations, and an explicit per-turn toggle; retrieved snippets stay in user-role context and are treated as untrusted
+- Local document RAG for PDF, DOCX, TXT, Markdown, and HTML; hybrid SQLite-vec/CPU MiniLM plus BM25 retrieval with lexical-only fallback
+- Documents are indexed into local SQLite chunks; originals are not retained, and excerpts enter prompts only as untrusted user-turn context
+- Explicit local cross-chat memory: add, edit, and delete up to 100 user-managed facts, then opt in per chat turn to retrieve relevant facts as untrusted user-turn context
 - Markdown rendering with sanitized HTML and code-copy/highlighting controls
 - CLI commands: `meshpilot setup` and `meshpilot doctor`
 
-Web search, document RAG, local models, and cross-chat memory are planned for later phases.
+No API key, paid provider, local model, or model download is required to start MeshPilot.
 
 ## Requirements
 
 - CachyOS / Arch Linux
 - Python 3.11+
 - Node.js 20+
-- Docker and Docker Compose (for the planned SearXNG phase)
+- Docker and Docker Compose only if you choose to host SearXNG locally (optional)
 
 ## Install on CachyOS
 
 ```bash
-sudo pacman -S python python-pip docker docker-compose git nodejs npm
-sudo systemctl enable --now docker
+sudo pacman -S python python-pip git nodejs npm
+# Optional, only when self-hosting SearXNG:
+# sudo pacman -S docker docker-compose && sudo systemctl enable --now docker
 git clone <repo> && cd meshpilot
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
@@ -34,13 +42,21 @@ meshpilot doctor
 meshpilot
 ```
 
-`meshpilot setup` interactively saves provider keys in the OS keyring. `meshpilot doctor` checks keyring access, both configured provider APIs, Docker, and whether port 8420 is available. The `meshpilot` command starts the server at `http://localhost:8420` and opens the default browser.
+`meshpilot setup` interactively saves provider keys in the OS keyring. `meshpilot doctor` checks keyring access, configured provider APIs, Docker, and whether port 8420 is available. The `meshpilot` command starts the server at `http://localhost:8420` and opens the default browser.
 
 The SQLite database is stored at `~/.local/share/meshpilot/meshpilot.db` (or at the path specified by `MESHPILOT_DB`). The built UI is served by FastAPI; `cd ui && npm run dev` starts Vite for frontend development and proxies `/api` requests to the backend.
+
+The local model is opt-in: choose **Download Qwen3 GGUF** or upload a `.gguf` file from Settings. Downloads are never automatic. To enable optional GGUF download/inference support, install `pip install -e ".[local]"`; `llama-cpp-python` is used in CPU-only mode. Model files are stored under `~/.local/share/meshpilot/models/`. Ollama and custom endpoints are disabled until configured. LMArenaBridge is started only from a detected local source clone; MeshPilot does not guess undocumented CLI flags or clone remote code automatically.
+
+Web search is also opt-in. Run your own SearXNG instance (optionally with Docker), enable the JSON output format in its SearXNG settings, set its base URL in **Settings → Provider endpoints**, then enable **Web search** for individual chat turns. Search results are cached locally for 15 minutes, attached as untrusted user-turn context, and their source links are retained with the assistant response. MeshPilot does not fetch result pages or issue searches unless requested.
+
+For document RAG, add files from **Settings → Local document knowledge base** (PDF, DOCX, TXT, Markdown, or HTML; 15 MiB maximum per file). Indexed chunks and citations are stored in SQLite; uploaded originals are discarded. Enable **Documents** per chat turn to retrieve local context. Retrieval always has a CPU-friendly BM25 path; semantic vectors use `sentence-transformers/all-MiniLM-L6-v2` only when the model is already present in the local Hugging Face cache. The optional `[local]` extra does not trigger a model download, and no CUDA runtime is used.
+
+For cross-chat memory, add facts you choose under **Settings → Cross-chat memory**. Facts are stored only in SQLite, never inferred or added automatically, and API keys/credentials are rejected. Enable **Memory** for an individual chat turn to include only relevant facts. Memory context is marked untrusted and added to the user turn, never the system prompt; facts can be edited or deleted at any time.
 
 ## Development checks
 
 ```bash
-pytest tests/test_phase_1.py tests/test_phase_2.py tests/test_phase_3.py tests/test_cli_phase_3.py
+MESHPILOT_DB=/tmp/meshpilot-tests.db pytest -q
 cd ui && npm run build
 ```

@@ -10,10 +10,18 @@ from typing import Any
 class ProviderError(RuntimeError):
     """A provider failure safe to report without leaking credentials."""
 
-    def __init__(self, provider: str, message: str, *, retryable: bool = True) -> None:
+    def __init__(
+        self,
+        provider: str,
+        message: str,
+        *,
+        retryable: bool = True,
+        cooldown_seconds: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.provider = provider
         self.retryable = retryable
+        self.cooldown_seconds = cooldown_seconds
 
 
 class LLMProvider(ABC):
@@ -22,6 +30,7 @@ class LLMProvider(ABC):
     name: str
     secret_name: str
     default_model: str
+    degraded_cooldown_seconds = 5 * 60
 
     def is_configured(self) -> bool:
         """Return whether required credentials are present."""
@@ -39,6 +48,14 @@ class LLMProvider(ABC):
     ) -> AsyncGenerator[str, None]:
         """Yield response text, in chunks for streaming requests."""
         raise NotImplementedError
+
+    async def is_available(self) -> bool:
+        """Return whether this provider should be attempted for a request."""
+        return self.is_configured()
+
+    async def refresh_models(self) -> list[str]:
+        """Refresh a dynamic provider model list when one is available."""
+        return self.available_models()
 
     @abstractmethod
     async def health_check(self) -> bool:

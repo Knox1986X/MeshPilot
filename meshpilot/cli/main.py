@@ -13,12 +13,17 @@ import threading
 import uuid
 import webbrowser
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TextIO
 
 import uvicorn
 
 from meshpilot.llm.providers.google import GoogleProvider
+from meshpilot.arena.bridge import BridgeStartError, bridge_manager
 from meshpilot.llm.providers.groq import GroqProvider
+from meshpilot.llm.runtime import persist_provider_setting
+from meshpilot.local.model import local_model_provider
+from meshpilot.db.database import database
 from meshpilot.security.secrets import delete_secret, get_secret, set_secret
 
 
@@ -42,26 +47,106 @@ def _print_check(result: CheckResult, stream: TextIO | None = None) -> None:
     print(f"{color}[{label}]{reset} {result.name}: {result.detail}", file=output_stream)
 
 
+def _save_optional_secret(provider_name: str, secret_name: str) -> bool:
+    try:
+        value = getpass.getpass(f"{provider_name} API key (Enter to skip): ").strip()
+        if not value:
+            print(f"Skipped {provider_name} key.")
+            return True
+        set_secret(secret_name, value)
+        if get_secret(secret_name) != value:
+            print(f"Could not verify the {provider_name} key in the OS keyring.")
+            return False
+        print(f"{provider_name} key saved to the OS keyring.")
+        return True
+    except Exception as exc:
+        print(f"Could not access the OS keyring: {exc.__class__.__name__}")
+        return False
+
+
+async def _initialize_and_persist_setting(key: str, value: str) -> None:
+    await database.initialize()
+    await persist_provider_setting(key, value)
+
+
+def _save_setting(key: str, value: str) -> bool:
+    try:
+        asyncio.run(_initialize_and_persist_setting(key, value))
+        return True
+    except Exception as exc:
+        print(f"Could not save {key} in SQLite: {exc.__class__.__name__}")
+        return False
+
+
+async def _download_model_with_progress() -> bool:
+    succeeded = False
+    async for event in local_model_provider.download_model():
+        if event["type"] == "progress":
+            percent = event.get("percent")
+            downloaded = int(event.get("downloaded_bytes", 0))
+            if percent is None:
+                print(f"Downloaded {downloaded / (1024 ** 2):.1f} MiB", end="\r", flush=True)
+            else:
+                print(f"Downloading Qwen3: {percent:.1f}%", end="\r", flush=True)
+        elif event["type"] == "done":
+            print(f"\nLocal model ready at {event['path']}")
+            succeeded = True
+        elif event["type"] == "error":
+            print(f"\nModel download failed: {event['message']}")
+    return succeeded
+
+
+async def _check_bridge_for_setup() -> None:
+    try:
+        if await bridge_manager.start():
+            print("LMArenaBridge is healthy on http://127.0.0.1:8419.")
+        else:
+            print("LMArenaBridge was not found. Install a trusted local clone to enable Arena.")
+    except BridgeStartError as exc:
+        print(f"LMArenaBridge did not start: {exc}")
+    finally:
+        # If setup started a child process, leave lifecycle ownership to the
+        # MeshPilot server rather than creating an orphaned bridge process.
+        await bridge_manager.stop()
+
+
 def run_setup() -> bool:
-    """Prompt for optional provider keys and verify each keyring write."""
-    print("MeshPilot setup — provider credentials are stored in your OS keyring.")
-    prompts = (
+    """Configure credentials, optional provider URLs, Arena bridge, and local model."""
+    print("MeshPilot setup — API keys are saved only in your OS keyring.")
+    secrets = (
         ("Google AI Studio", "google_api_key"),
         ("Groq", "groq_api_key"),
+        ("Arena bridge client", "arena_api_key"),
+        ("OpenRouter", "openrouter_api_key"),
+        ("Custom endpoint", "custom_api_key"),
     )
-    for provider_name, secret_name in prompts:
-        try:
-            value = getpass.getpass(f"{provider_name} API key (Enter to skip): ").strip()
-            if not value:
-                print(f"Skipped {provider_name}.")
-                continue
-            set_secret(secret_name, value)
-            if get_secret(secret_name) != value:
-                print(f"Could not verify the {provider_name} key in the OS keyring.")
-                return False
-            print(f"{provider_name} key saved to the OS keyring.")
-        except Exception as exc:
-            print(f"Could not access the OS keyring: {exc.__class__.__name__}")
+    for provider_name, secret_name in secrets:
+        if not _save_optional_secret(provider_name, secret_name):
+            return False
+
+    bridge_path = input("LMArenaBridge clone directory (Enter to auto-detect/skip): ").strip()
+    if bridge_path:
+        candidate = Path(bridge_path).expanduser()
+        if not candidate.is_dir():
+            print("That directory does not exist; Arena bridge was not configured.")
+        elif not _save_setting("arena_bridge_path", str(candidate.resolve())):
+            return False
+
+    asyncio.run(_check_bridge_for_setup())
+
+    ollama_url = input("Optional Ollama OpenAI-compatible base URL (Enter to skip): ").strip()
+    if ollama_url and not _save_setting("ollama_base_url", ollama_url):
+        return False
+    custom_url = input("Custom OpenAI-compatible base URL (Enter to skip): ").strip()
+    if custom_url and not _save_setting("custom_base_url", custom_url):
+        return False
+    if custom_url:
+        custom_model = input("Custom endpoint model ID (optional): ").strip()
+        if custom_model and not _save_setting("custom_model", custom_model):
+            return False
+
+    if input("Download Qwen3-4B Q4_K_M locally (~2.5 GB)? [y/N]: ").strip().lower() in {"y", "yes"}:
+        if not asyncio.run(_download_model_with_progress()):
             return False
     return True
 
@@ -84,7 +169,7 @@ def _keyring_check() -> CheckResult:
 
 def _docker_check() -> CheckResult:
     if shutil.which("docker") is None:
-        return CheckResult("Docker", False, "docker executable not found")
+        return CheckResult("Docker", True, "optional; docker executable not found")
     try:
         result = subprocess.run(
             ["docker", "info"],
@@ -95,9 +180,9 @@ def _docker_check() -> CheckResult:
         )
         if result.returncode == 0:
             return CheckResult("Docker", True, "daemon is running")
-        return CheckResult("Docker", False, "daemon is not responding")
+        return CheckResult("Docker", True, "optional; daemon is not responding")
     except (OSError, subprocess.TimeoutExpired):
-        return CheckResult("Docker", False, "could not query the Docker daemon")
+        return CheckResult("Docker", True, "optional; could not query the Docker daemon")
 
 
 def _port_check(host: str = "127.0.0.1", port: int = 8420) -> CheckResult:
@@ -122,12 +207,20 @@ def run_doctor() -> bool:
         return await asyncio.gather(*(provider.health_check() for _, provider in providers), return_exceptions=True)
 
     provider_results = asyncio.run(check_provider_apis())
-    for (name, _provider), result in zip(providers, provider_results, strict=True):
+    for (name, provider), result in zip(providers, provider_results, strict=True):
+        is_configured = getattr(provider, "is_configured", None)
+        try:
+            configured = bool(is_configured()) if callable(is_configured) else True
+        except Exception:
+            configured = False
+        if not configured:
+            checks.append(CheckResult(name, True, "optional; no API key configured"))
+            continue
         healthy = result is True
         if isinstance(result, BaseException):
             detail = f"API check failed ({result.__class__.__name__})"
         else:
-            detail = "API check succeeded" if healthy else "missing key or API check failed"
+            detail = "API check succeeded" if healthy else "API check failed"
         checks.append(CheckResult(name, healthy, detail))
     checks.extend((_docker_check(), _port_check()))
     for result in checks:

@@ -13,8 +13,13 @@ import tiktoken
 
 from meshpilot.db.database import Database, database
 from meshpilot.llm.base import LLMProvider, ProviderError
+from meshpilot.llm.providers.arena import ArenaProvider
+from meshpilot.llm.providers.custom import CustomProvider
 from meshpilot.llm.providers.google import GoogleProvider
 from meshpilot.llm.providers.groq import GroqProvider
+from meshpilot.llm.providers.ollama import OllamaProvider
+from meshpilot.llm.providers.openrouter import OpenRouterProvider
+from meshpilot.local.model import LocalModelProvider
 
 
 class AllProvidersFailed(RuntimeError):
@@ -28,7 +33,15 @@ class LLMRouter:
 
     def __init__(self, db: Database = database, providers: Sequence[LLMProvider] | None = None) -> None:
         self.db = db
-        self.providers = list(providers) if providers is not None else [GoogleProvider(), GroqProvider()]
+        self.providers = list(providers) if providers is not None else [
+            ArenaProvider(),
+            GoogleProvider(),
+            GroqProvider(),
+            OpenRouterProvider(),
+            OllamaProvider(),
+            CustomProvider(),
+            LocalModelProvider(),
+        ]
         try:
             self._encoding = tiktoken.get_encoding("cl100k_base")
         except Exception:
@@ -47,10 +60,45 @@ class LLMRouter:
             for provider in self.providers
         ]
 
+    async def model_catalog(self) -> list[dict[str, Any]]:
+        async def refresh(provider: LLMProvider) -> None:
+            if self._configured(provider):
+                try:
+                    await provider.refresh_models()
+                except Exception:
+                    return
+
+        await asyncio.gather(*(refresh(provider) for provider in self.providers))
+        return self.available_models()
+
+    async def retry_provider(self, name: str) -> dict[str, Any]:
+        provider = next((item for item in self.providers if item.name == name), None)
+        if provider is None:
+            raise KeyError(name)
+        start_bridge = getattr(provider, "start_bridge", None)
+        if start_bridge is not None:
+            try:
+                await start_bridge()
+            except Exception:
+                pass
+        if not self._configured(provider):
+            status, error = "down", "Provider is not configured or reachable"
+        else:
+            try:
+                healthy = await provider.health_check()
+            except Exception:
+                healthy = False
+            status = "ok" if healthy else "degraded"
+            error = None if healthy else "Provider health check failed"
+        await self._set_health(name, status, error)
+        return {"provider": name, "status": status, "configured": self._configured(provider), "last_error": error}
+
     async def health(self) -> list[dict[str, Any]]:
         async def check_provider(provider: LLMProvider) -> None:
             if not self._configured(provider):
-                await self._set_health(provider.name, "down", "API key is not configured")
+                await self._set_health(provider.name, "down", "Provider is not configured or reachable")
+                return
+            if await self._recently_degraded(provider.name):
                 return
             try:
                 healthy = await provider.health_check()
@@ -82,19 +130,26 @@ class LLMRouter:
     async def _recently_degraded(self, provider: str) -> bool:
         async with self.db.connect() as connection:
             cursor = await connection.execute(
-                "SELECT status, degraded_at FROM provider_health WHERE provider = ?", (provider,)
+                "SELECT status, degraded_at, last_error FROM provider_health WHERE provider = ?", (provider,)
             )
             row = await cursor.fetchone()
         if row is None or row["status"] != "degraded" or not row["degraded_at"]:
             return False
+        provider_object = next((item for item in self.providers if item.name == provider), None)
+        cooldown = getattr(provider_object, "degraded_cooldown_seconds", self.degraded_seconds)
+        last_error = str(row["last_error"] or "").casefold()
+        if provider == "arena" and "credit" in last_error:
+            cooldown = max(cooldown, 60 * 60)
         async with self.db.connect() as connection:
             cursor = await connection.execute(
                 "SELECT (julianday('now') - julianday(?)) * 86400 < ? AS recent",
-                (row["degraded_at"], self.degraded_seconds),
+                (row["degraded_at"], cooldown),
             )
             result = await cursor.fetchone()
         recent = bool(result["recent"])
         if not recent:
+            if provider_object is not None:
+                provider_object.degraded_cooldown_seconds = self.degraded_seconds
             await self._set_health(provider, "ok")
         return recent
 
@@ -161,6 +216,15 @@ class LLMRouter:
                 if provider_index < len(ordered) - 1:
                     yield {"type": "error", "message": f"{provider.name} is temporarily degraded; switching to the next provider."}
                 continue
+            try:
+                available = await provider.is_available()
+            except Exception:
+                available = False
+            if not available:
+                await self._set_health(provider.name, "down", "Provider is not reachable or has no usable models")
+                if provider_index < len(ordered) - 1:
+                    yield {"type": "error", "message": f"{provider.name} is not reachable; switching to the next provider."}
+                continue
 
             attempted_any = True
             selected_model = requested_model if provider.name == preferred and requested_model else provider.default_model
@@ -215,6 +279,7 @@ class LLMRouter:
                             },
                         }
                         return
+                    provider.degraded_cooldown_seconds = self.degraded_seconds
                     await self._set_health(provider.name, "ok")
                     input_text = "\n".join(message.get("content", "") for message in messages)
                     yield {
@@ -234,6 +299,8 @@ class LLMRouter:
                     retryable = isinstance(exc, (ProviderError, httpx.TimeoutException, httpx.ConnectError))
                     if isinstance(exc, ProviderError):
                         retryable = exc.retryable
+                        if exc.cooldown_seconds is not None:
+                            provider.degraded_cooldown_seconds = exc.cooldown_seconds
                     reason = str(exc) if isinstance(exc, ProviderError) else f"{provider.name} request failed ({exc.__class__.__name__})"
                     if chunks:
                         yield {"type": "error", "message": f"Discarding incomplete response from {provider.name} before retry/failover.", "reset": True}

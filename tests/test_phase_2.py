@@ -102,7 +102,9 @@ def test_get_settings_returns_only_secret_presence(
     monkeypatch.setattr(settings_route, "get_secret", lambda key: secrets.get(key))
     response = client.get("/api/settings")
     assert response.status_code == 200
-    assert response.json() == {"google_api_key": {"is_set": True}, "groq_api_key": {"is_set": False}}
+    assert response.json()["google_api_key"] == {"is_set": True}
+    assert response.json()["groq_api_key"] == {"is_set": False}
+    assert response.json()["openrouter_api_key"] == {"is_set": False}
     assert "do-not-return-this" not in response.text
 
 

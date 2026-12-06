@@ -9,7 +9,6 @@ from meshpilot.llm.runtime import get_provider_setting
 class CustomProvider(OpenAICompatibleProvider):
     name = "custom"
     secret_name = "custom_api_key"
-    default_model = ""
 
     @property
     def default_model(self) -> str:

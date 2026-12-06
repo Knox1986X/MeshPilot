@@ -7,9 +7,9 @@ from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
 from typing import Any
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from meshpilot.api.app import app
 from meshpilot.api.routes import models as models_route

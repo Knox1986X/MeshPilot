@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+REPOSITORY_URL="https://github.com/Knox1986X/MeshPilot.git"
+DEFAULT_REF="arena/56768f82-meshpilot"
+INSTALL_REF="${MESHPILOT_REF:-$DEFAULT_REF}"
+INSTALL_DIR="${MESHPILOT_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/meshpilot/source}"
+
+say() { printf '\nMeshPilot: %s\n' "$*"; }
+die() { printf '\nMeshPilot install error: %s\n' "$*" >&2; exit 1; }
+
+[[ "$(uname -s)" == "Linux" ]] || die "This installer supports Linux only."
+[[ "${EUID}" -ne 0 ]] || die "Run this installer as your desktop user, not as root."
+[[ -r /etc/os-release ]] || die "Cannot identify this distribution (/etc/os-release missing)."
+# shellcheck disable=SC1091
+. /etc/os-release
+case "${ID:-}" in
+  nobara|fedora) ;;
+  *)
+    [[ " ${ID_LIKE:-} " == *" fedora "* ]] \
+      || die "Detected ${PRETTY_NAME:-unknown}. This script is for Nobara/Fedora-based systems."
+    ;;
+esac
+
+if ! command -v dnf >/dev/null 2>&1; then
+  die "dnf was not found; install the dependencies manually, then rerun this script."
+fi
+
+required_packages=(git python3 python3-pip nodejs npm)
+missing_packages=()
+for package in "${required_packages[@]}"; do
+  case "$package" in
+    git) command -v git >/dev/null 2>&1 || missing_packages+=("$package") ;;
+    python3) command -v python3 >/dev/null 2>&1 || missing_packages+=("$package") ;;
+    python3-pip) python3 -m pip --version >/dev/null 2>&1 || missing_packages+=("$package") ;;
+    nodejs) command -v node >/dev/null 2>&1 || missing_packages+=("$package") ;;
+    npm) command -v npm >/dev/null 2>&1 || missing_packages+=("$package") ;;
+  esac
+done
+if ((${#missing_packages[@]})); then
+  say "Missing packages: ${missing_packages[*]}"
+  read -r -p "Install them with dnf now? [y/N] " answer
+  [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]] || die "Install the missing packages and rerun this script."
+  if command -v sudo >/dev/null 2>&1; then
+    sudo dnf install -y "${missing_packages[@]}"
+  else
+    die "sudo is required to install system packages."
+  fi
+fi
+
+python3 - <<'PY' || die "Python 3.11 or newer is required."
+import sys
+if sys.version_info < (3, 11):
+    raise SystemExit(1)
+PY
+node -e 'if (Number(process.versions.node.split(".")[0]) < 20) process.exit(1)' \
+  || die "Node.js 20 or newer is required. Update Node.js and rerun this script."
+
+[[ ! -e "$INSTALL_DIR" ]] || die "Install directory already exists: $INSTALL_DIR (set MESHPILOT_INSTALL_DIR to another path)."
+mkdir -p "$(dirname "$INSTALL_DIR")"
+say "Cloning ref '$INSTALL_REF' to $INSTALL_DIR"
+git clone --depth 1 --branch "$INSTALL_REF" "$REPOSITORY_URL" "$INSTALL_DIR"
+
+say "Creating an isolated Python environment"
+python3 -m venv "$INSTALL_DIR/.venv"
+"$INSTALL_DIR/.venv/bin/python" -m pip install --upgrade pip
+"$INSTALL_DIR/.venv/bin/python" -m pip install -e "$INSTALL_DIR"
+
+say "Building the web interface"
+(
+  cd "$INSTALL_DIR/ui"
+  npm ci
+  npm run build
+)
+
+LOCAL_BIN="${HOME}/.local/bin"
+mkdir -p "$LOCAL_BIN"
+if [[ ! -e "$LOCAL_BIN/meshpilot" && ! -L "$LOCAL_BIN/meshpilot" ]]; then
+  ln -s "$INSTALL_DIR/.venv/bin/meshpilot" "$LOCAL_BIN/meshpilot"
+  say "Added $LOCAL_BIN/meshpilot"
+elif [[ -L "$LOCAL_BIN/meshpilot" && "$(readlink "$LOCAL_BIN/meshpilot")" == "$INSTALL_DIR/.venv/bin/meshpilot" ]]; then
+  say "Launcher already points to this installation"
+else
+  say "Not replacing existing $LOCAL_BIN/meshpilot; use the venv executable directly."
+fi
+
+say "Installation and production build complete."
+printf '\nNext steps:\n'
+printf '  %s setup\n' "$INSTALL_DIR/.venv/bin/meshpilot"
+printf '  %s doctor\n' "$INSTALL_DIR/.venv/bin/meshpilot"
+printf '  %s\n' "$INSTALL_DIR/.venv/bin/meshpilot"
+printf '\nThe app listens on http://localhost:8420. Provider keys are optional and use the OS keyring.\n'
+printf 'If you have ~/.local/bin on PATH, you can use: meshpilot\n'

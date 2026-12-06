@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import asyncio
 import types
-from io import BytesIO
 from collections.abc import AsyncGenerator, Iterator, Sequence
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
 from meshpilot.api.app import app
 from meshpilot.api.routes import chat as chat_route
 from meshpilot.api.routes import files as files_route
 from meshpilot.chat.service import ChatService
 from meshpilot.db.database import Database
-from meshpilot.rag.service import LocalCPUEmbedder, RAGService, chunk_text, extract_document_text
+from meshpilot.rag.service import (
+    LocalCPUEmbedder,
+    RAGService,
+    chunk_text,
+    extract_document_text,
+)
 
 
 class FakeEmbedder:

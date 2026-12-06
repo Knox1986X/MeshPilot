@@ -3,12 +3,18 @@
 from fastapi import APIRouter, HTTPException
 
 from meshpilot.api.schemas import (
+    MemoryFact as MemoryFactSchema,
+)
+from meshpilot.api.schemas import (
     MemoryFactDeleteResponse,
     MemoryFactListResponse,
     MemoryFactRequest,
-    MemoryFact as MemoryFactSchema,
 )
-from meshpilot.memory.service import MemoryFactNotFound, MemoryValidationError, memory_service
+from meshpilot.memory.service import (
+    MemoryFactNotFound,
+    MemoryValidationError,
+    memory_service,
+)
 
 router = APIRouter(tags=["memory"])
 

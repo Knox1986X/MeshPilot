@@ -1,6 +1,6 @@
 # MeshPilot
 
-MeshPilot is a free, modular desktop AI aggregator for CachyOS and other Linux systems. It runs locally, uses SQLite in WAL mode, and serves a Svelte frontend from FastAPI.
+MeshPilot is a free, modular desktop AI aggregator for Nobara, CachyOS, and other Linux systems. It runs locally, uses SQLite in WAL mode, and serves a Svelte frontend from FastAPI.
 
 ## Current capabilities (Phase 7)
 
@@ -22,10 +22,22 @@ No API key, paid provider, local model, or model download is required to start M
 
 ## Requirements
 
-- CachyOS / Arch Linux
+- Nobara (Fedora-based) or CachyOS / Arch Linux
 - Python 3.11+
 - Node.js 20+
 - Docker and Docker Compose only if you choose to host SearXNG locally (optional)
+
+## Install on Nobara
+
+Download and inspect the installer, then run it. It offers to install missing DNF packages, creates an isolated Python environment, builds the UI, and does not configure API keys or download AI models automatically.
+
+```bash
+curl -fL -o install-nobara.sh https://raw.githubusercontent.com/Knox1986X/MeshPilot/arena/56768f82-meshpilot/scripts/install-nobara.sh
+less install-nobara.sh
+bash install-nobara.sh
+```
+
+After installation, run `meshpilot setup` if `~/.local/bin` is on your `PATH`, or use `~/.local/share/meshpilot/source/.venv/bin/meshpilot setup`. Then run `meshpilot doctor` and `meshpilot`. Provider credentials remain optional and are stored only in the desktop OS keyring.
 
 ## Install on CachyOS
 

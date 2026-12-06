@@ -25,19 +25,19 @@ class MemoryService:
     max_context_facts = 5
     max_context_chars = 3500
     _token_pattern = re.compile(r"[\w'-]+", re.UNICODE)
-    _stop_words = {
+    _stop_words = frozenset({
         "about", "after", "again", "also", "and", "are", "can", "could", "did", "does",
         "for", "from", "how", "into", "its", "just", "make", "more", "most", "not", "our",
         "please", "should", "some", "than", "that", "the", "their", "them", "then", "there",
         "these", "this", "those", "through", "use", "using", "was", "what", "when", "where",
         "which", "who", "why", "will", "with", "would", "you", "your",
-    }
-    _sensitive_key = re.compile(r"\b(?:password|passwd|secret|api[ _-]?key|access[ _-]?token|private[ _-]?key|credential)\b", re.I)
+    })
+    _sensitive_key = re.compile(r"\b(?:password|passwd|secret|api[ _-]?key|access[ _-]?token|private[ _-]?key|credential)\b", re.IGNORECASE)
     _sensitive_value = re.compile(
         r"(?:\b(?:password|passphrase|api[ _-]?key|access[ _-]?token|secret[ _-]?key)\s*[:=]\s*\S+"
         r"|\bBearer\s+[A-Za-z0-9._~-]{16,}|sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}"
         r"|AKIA[0-9A-Z]{16}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)",
-        re.I,
+        re.IGNORECASE,
     )
 
     def __init__(self, db: Database = database) -> None:

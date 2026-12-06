@@ -18,12 +18,12 @@ from typing import TextIO
 
 import uvicorn
 
-from meshpilot.llm.providers.google import GoogleProvider
 from meshpilot.arena.bridge import BridgeStartError, bridge_manager
+from meshpilot.db.database import database
+from meshpilot.llm.providers.google import GoogleProvider
 from meshpilot.llm.providers.groq import GroqProvider
 from meshpilot.llm.runtime import persist_provider_setting
 from meshpilot.local.model import local_model_provider
-from meshpilot.db.database import database
 from meshpilot.security.secrets import delete_secret, get_secret, set_secret
 
 

@@ -1,7 +1,7 @@
 """Route smoke tests for the Phase 1 API skeleton."""
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
 from meshpilot.api.app import app
 

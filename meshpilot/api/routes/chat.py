@@ -21,7 +21,6 @@ from meshpilot.api.schemas import (
     ChatStopRequest,
     ChatSummary,
     ChatUpdate,
-    MessageResponse,
     SearchResult,
 )
 from meshpilot.chat.context import context_manager

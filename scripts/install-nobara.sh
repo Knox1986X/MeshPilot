@@ -57,13 +57,29 @@ PY
 node -e 'if (Number(process.versions.node.split(".")[0]) < 20) process.exit(1)' \
   || die "Node.js 20 or newer is required. Update Node.js and rerun this script."
 
-[[ ! -e "$INSTALL_DIR" ]] || die "Install directory already exists: $INSTALL_DIR (set MESHPILOT_INSTALL_DIR to another path)."
-mkdir -p "$(dirname "$INSTALL_DIR")"
-say "Cloning ref '$INSTALL_REF' to $INSTALL_DIR"
-git clone --depth 1 --branch "$INSTALL_REF" "$REPOSITORY_URL" "$INSTALL_DIR"
+if [[ -e "$INSTALL_DIR" ]]; then
+  [[ -d "$INSTALL_DIR/.git" ]] || die "Install directory exists but is not a Git checkout: $INSTALL_DIR"
+  existing_remote=$(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || true)
+  [[ "$existing_remote" == "$REPOSITORY_URL" ]] || die "Install directory belongs to a different repository: $INSTALL_DIR"
+  if [[ -n "$(git -C "$INSTALL_DIR" status --porcelain)" ]]; then
+    die "Existing checkout has local changes. Keep them safe, or set MESHPILOT_INSTALL_DIR to a new path."
+  fi
+  say "Updating existing MeshPilot checkout at $INSTALL_DIR"
+  git -C "$INSTALL_DIR" fetch --deepen=100 origin "$INSTALL_REF"
+  git -C "$INSTALL_DIR" merge --ff-only FETCH_HEAD \
+    || die "Could not update safely; check out the install ref or set MESHPILOT_INSTALL_DIR to a new path."
+else
+  mkdir -p "$(dirname "$INSTALL_DIR")"
+  say "Cloning ref '$INSTALL_REF' to $INSTALL_DIR"
+  git clone --depth 1 --branch "$INSTALL_REF" "$REPOSITORY_URL" "$INSTALL_DIR"
+fi
 
-say "Creating an isolated Python environment"
-python3 -m venv --system-site-packages "$INSTALL_DIR/.venv"
+say "Creating or refreshing the isolated Python environment"
+if [[ -x "$INSTALL_DIR/.venv/bin/python" ]]; then
+  python3 -m venv --upgrade --system-site-packages "$INSTALL_DIR/.venv"
+else
+  python3 -m venv --system-site-packages "$INSTALL_DIR/.venv"
+fi
 "$INSTALL_DIR/.venv/bin/python" -m pip install --upgrade pip
 "$INSTALL_DIR/.venv/bin/python" -m pip install -e "${INSTALL_DIR}[desktop]"
 

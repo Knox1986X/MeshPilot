@@ -30,7 +30,7 @@ No API key, paid provider, local model, or model download is required to start M
 
 ## Install on Nobara
 
-Download and inspect the installer, then run it. It offers to install missing DNF packages, creates an isolated Python environment, builds the UI, and does not configure API keys or download AI models automatically.
+Download and inspect the installer, then run it. It offers to install missing DNF packages, creates or refreshes an isolated Python environment, builds the UI, and does not configure API keys or download AI models automatically. Rerunning it updates a clean existing checkout without replacing user data.
 
 ```bash
 curl -fL -o install-nobara.sh https://raw.githubusercontent.com/Knox1986X/MeshPilot/arena/56768f82-meshpilot/scripts/install-nobara.sh

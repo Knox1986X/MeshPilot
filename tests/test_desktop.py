@@ -70,20 +70,24 @@ def test_wayland_uses_xwayland_for_gtk_when_available(monkeypatch: Any) -> None:
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.delenv("MESHPILOT_GDK_BACKEND", raising=False)
     monkeypatch.delenv("GDK_BACKEND", raising=False)
+    monkeypatch.delenv("WEBKIT_DISABLE_DMABUF_RENDERER", raising=False)
 
     DesktopApplication._configure_gui_environment()
 
     assert os.environ["GDK_BACKEND"] == "x11"
+    assert os.environ["WEBKIT_DISABLE_DMABUF_RENDERER"] == "1"
 
 
 def test_explicit_gdk_backend_override_is_respected(monkeypatch: Any) -> None:
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setenv("MESHPILOT_GDK_BACKEND", "wayland")
+    monkeypatch.setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "0")
 
     DesktopApplication._configure_gui_environment()
 
     assert os.environ["GDK_BACKEND"] == "wayland"
+    assert os.environ["WEBKIT_DISABLE_DMABUF_RENDERER"] == "0"
 
 
 def test_tray_menu_is_created_without_starting_a_graphical_session(monkeypatch: Any) -> None:

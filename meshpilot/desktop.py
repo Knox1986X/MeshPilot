@@ -51,6 +51,11 @@ class DesktopApplication:
             # GTK and the tray run in the same process. Using XWayland avoids
             # known GDK protocol failures in some WebKitGTK desktop sessions.
             os.environ["GDK_BACKEND"] = "x11"
+        if sys.platform.startswith("linux") and os.environ.get("WAYLAND_DISPLAY"):
+            # Some Mesa/GBM combinations cannot allocate the DMA-BUF surface
+            # WebKitGTK requests under Wayland (blank window / invalid argument).
+            # The UI is lightweight, so use its compatible non-DMA-BUF renderer.
+            os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
     def _ensure_port_available(self) -> None:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:

@@ -157,6 +157,17 @@ def test_google_message_conversion_and_response_extraction() -> None:
     assert GoogleProvider._extract_text('{"candidates":[{"content":{"parts":[{"text":"works"}]}}]}') == "works"
 
 
+def test_google_model_catalog_keeps_generation_models_and_prefers_recommended_flash_lite() -> None:
+    models = GoogleProvider._parse_model_list({"models": [
+        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/text-embedding", "supportedGenerationMethods": ["embedContent"]},
+        {"name": "models/gemini-preview", "supportedGenerationMethods": []},
+    ]})
+    assert models == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+    assert GoogleProvider._preferred_model(models) == "gemini-3.5-flash-lite"
+
+
 def test_groq_response_extraction() -> None:
     delta = '{"choices":[{"delta":{"content":"chunk"}}]}'
     full = '{"choices":[{"message":{"content":"complete"}}]}'

@@ -25,9 +25,63 @@ class GoogleProvider(LLMProvider):
     def __init__(self, timeout: float = 90.0) -> None:
         self.timeout = timeout
         self._usage: deque[tuple[float, int]] = deque()
+        self._models: list[str] = [self.default_model]
 
     def available_models(self) -> list[str]:
-        return [self.default_model]
+        if self.default_model in self._models:
+            return [self.default_model, *(model for model in self._models if model != self.default_model)]
+        return list(self._models)
+
+    @staticmethod
+    def _parse_model_list(payload: dict[str, Any]) -> list[str]:
+        raw_models = payload.get("models", [])
+        if not isinstance(raw_models, list):
+            return []
+        models: list[str] = []
+        for item in raw_models:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name")
+            methods = item.get("supportedGenerationMethods", [])
+            if not isinstance(name, str) or not name or not isinstance(methods, list):
+                continue
+            if "generateContent" not in methods:
+                continue
+            model_id = name.removeprefix("models/")
+            if model_id and model_id not in models:
+                models.append(model_id)
+        return models
+
+    @staticmethod
+    def _preferred_model(models: list[str]) -> str | None:
+        for model in ("gemini-3.5-flash-lite", "gemini-2.5-flash"):
+            if model in models:
+                return model
+        return models[0] if models else None
+
+    async def refresh_models(self) -> list[str]:
+        api_key = get_secret(self.secret_name)
+        if not api_key:
+            self._models = []
+            return []
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                response = await client.get(
+                    f"{self.base_url}/models",
+                    headers={"x-goog-api-key": api_key},
+                )
+            if not response.is_success:
+                return []
+            self._models = self._parse_model_list(response.json())
+            preferred = self._preferred_model(self._models)
+            if preferred:
+                self.default_model = preferred
+        except (httpx.HTTPError, ValueError):
+            return []
+        return self.available_models()
+
+    async def is_available(self) -> bool:
+        return bool(await self.refresh_models())
 
     def _reserve_tokens(self, messages: list[dict[str, str]], max_tokens: int) -> None:
         now = time.monotonic()
@@ -135,15 +189,4 @@ class GoogleProvider(LLMProvider):
             return ""
 
     async def health_check(self) -> bool:
-        api_key = get_secret(self.secret_name)
-        if not api_key:
-            return False
-        try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                response = await client.get(
-                    f"{self.base_url}/models",
-                    headers={"x-goog-api-key": api_key},
-                )
-            return response.is_success
-        except httpx.HTTPError:
-            return False
+        return bool(await self.refresh_models())

@@ -47,6 +47,9 @@
   let providerModels = $state([]);
   let providerHealth = $state([]);
   let selectedModel = $state('');
+  let modelPickerOpen = $state(false);
+  let activeModelIndex = $state(0);
+  let modelPickerRoot = $state(null);
   let webSearchEnabled = $state(false);
   let searchHealth = $state({ configured: false, healthy: false, error: 'Search is not configured.' });
   let settings = $state({ google_api_key: { is_set: false }, groq_api_key: { is_set: false } });
@@ -89,6 +92,7 @@
     ? modelSearchResults
     : modelSearchResults.filter((artifact) => artifact.source === modelSourceFilter));
   let installedLocalModel = $derived(providerModels.find((provider) => provider.provider === 'local')?.models?.[0] || 'No model selected');
+  let selectedModelItem = $derived(configuredModels.find((item) => item.value === selectedModel) || null);
 
   onMount(() => {
     refreshSettings();
@@ -98,9 +102,11 @@
     refreshChats();
     routeFromLocation(true);
     window.addEventListener('keydown', onShortcut);
+    window.addEventListener('pointerdown', onModelPickerOutsidePointer);
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('keydown', onShortcut);
+      window.removeEventListener('pointerdown', onModelPickerOutsidePointer);
       window.removeEventListener('popstate', onPopState);
     };
   });
@@ -295,6 +301,54 @@
     selectedModel = value;
     if (value) localStorage.setItem('meshpilot:model', value);
     else localStorage.removeItem('meshpilot:model');
+  }
+
+  function openModelPicker() {
+    if (!configuredModels.length) return;
+    const selectedIndex = configuredModels.findIndex((item) => item.value === selectedModel);
+    activeModelIndex = selectedIndex >= 0 ? selectedIndex : 0;
+    modelPickerOpen = true;
+  }
+
+  function toggleModelPicker() {
+    if (modelPickerOpen) modelPickerOpen = false;
+    else openModelPicker();
+  }
+
+  function chooseModel(item) {
+    if (!item) return;
+    changeModel(item.value);
+    modelPickerOpen = false;
+  }
+
+  function onModelPickerKeydown(event) {
+    const count = configuredModels.length;
+    if (!count) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!modelPickerOpen) openModelPicker();
+      else activeModelIndex = (activeModelIndex + 1) % count;
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!modelPickerOpen) openModelPicker();
+      else activeModelIndex = (activeModelIndex - 1 + count) % count;
+    } else if (event.key === 'Home' && modelPickerOpen) {
+      event.preventDefault();
+      activeModelIndex = 0;
+    } else if (event.key === 'End' && modelPickerOpen) {
+      event.preventDefault();
+      activeModelIndex = count - 1;
+    } else if ((event.key === 'Enter' || event.key === ' ') && modelPickerOpen) {
+      event.preventDefault();
+      chooseModel(configuredModels[activeModelIndex]);
+    } else if ((event.key === 'Escape' || event.key === 'Tab') && modelPickerOpen) {
+      if (event.key === 'Escape') event.preventDefault();
+      modelPickerOpen = false;
+    }
+  }
+
+  function onModelPickerOutsidePointer(event) {
+    if (modelPickerRoot && !modelPickerRoot.contains(event.target)) modelPickerOpen = false;
   }
 
   function newChat() {
@@ -718,15 +772,51 @@
         <p class="mt-0.5 text-xs text-slate-500">{activeTab === 'chat' ? 'Conversation saved locally' : activeTab === 'models' ? 'Discover · verify · run locally' : 'Credentials stay on this device'}</p>
       </div>
       {#if activeTab === 'chat'}
-        <label class="flex shrink-0 items-center gap-2 text-xs text-slate-500">
+        <div class="model-picker-label flex shrink-0 items-center gap-2 text-xs text-slate-500">
           <span class="max-[520px]:hidden">Model</span>
-          <select value={selectedModel} onchange={(event) => changeModel(event.currentTarget.value)} disabled={!configuredModels.length} class="model-select max-w-64 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">
-            {#if !configuredModels.length}<option value="">Auto failover</option>{/if}
-            {#each configuredModels as item (item.value)}
-              <option value={item.value}>{item.provider} · {item.model}</option>
-            {/each}
-          </select>
-        </label>
+          <div class="model-picker" bind:this={modelPickerRoot}>
+            <button
+              type="button"
+              class="model-picker-trigger"
+              class:model-picker-trigger-open={modelPickerOpen}
+              role="combobox"
+              aria-label="Choose AI model"
+              aria-haspopup="listbox"
+              aria-expanded={modelPickerOpen}
+              aria-controls="model-options-list"
+              aria-activedescendant={modelPickerOpen ? `model-option-${activeModelIndex}` : undefined}
+              disabled={!configuredModels.length}
+              onclick={toggleModelPicker}
+              onkeydown={onModelPickerKeydown}
+            >
+              <span class="model-provider-token" aria-hidden="true">{selectedModelItem?.provider?.slice(0, 2).toUpperCase() || 'AI'}</span>
+              <span class="model-picker-value">{selectedModelItem ? `${selectedModelItem.provider} · ${selectedModelItem.model}` : configuredModels.length ? 'Choose a model' : 'Auto failover'}</span>
+              <span class="model-picker-chevron" class:model-picker-chevron-open={modelPickerOpen} aria-hidden="true"></span>
+            </button>
+            {#if modelPickerOpen}
+              <div id="model-options-list" class="model-picker-menu" role="listbox" aria-label="Available AI models">
+                {#each configuredModels as item, index (item.value)}
+                  <button
+                    id={`model-option-${index}`}
+                    type="button"
+                    class="model-picker-option"
+                    class:model-picker-option-active={activeModelIndex === index}
+                    class:model-picker-option-selected={selectedModel === item.value}
+                    role="option"
+                    tabindex="-1"
+                    aria-selected={selectedModel === item.value}
+                    onmouseenter={() => activeModelIndex = index}
+                    onclick={() => chooseModel(item)}
+                  >
+                    <span class="model-option-provider" aria-hidden="true">{item.provider.slice(0, 2).toUpperCase()}</span>
+                    <span class="model-option-copy"><span class="model-option-vendor">{item.provider}</span><span class="model-option-name">{item.model}</span></span>
+                    {#if selectedModel === item.value}<span class="model-option-check" aria-hidden="true">✓</span>{/if}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        </div>
       {/if}
     </header>
 
@@ -1199,8 +1289,25 @@
   .composer-dock { border-color: var(--mp-line); background: linear-gradient(180deg, transparent, rgb(8 10 8 / 68%)); }
   .composer-panel { border-color: var(--mp-line-strong); background: linear-gradient(145deg, rgb(19 25 19 / 96%), rgb(14 18 14 / 96%)); box-shadow: 0 20px 70px rgb(0 0 0 / 28%), inset 0 1px rgb(255 255 255 / 3%); transition: border-color 160ms ease, box-shadow 160ms ease; }
   .composer-panel:focus-within { border-color: rgb(184 238 89 / 42%) !important; box-shadow: 0 0 0 3px rgb(184 238 89 / 5%), 0 20px 70px rgb(0 0 0 / 32%); }
-  .model-select { max-width: min(18rem, 48vw); min-height: 40px; border-color: var(--mp-line-strong) !important; border-radius: 10px; background-color: #121712; box-shadow: inset 0 1px rgb(255 255 255 / 3%); }
-  .model-select:hover { border-color: rgb(184 238 89 / 32%) !important; }
+  .model-picker { position: relative; z-index: 5; }
+  .model-picker-trigger { display: flex; width: clamp(205px, 27vw, 310px); min-height: 40px; align-items: center; gap: 9px; border: 1px solid var(--mp-line-strong); border-radius: 10px; background: linear-gradient(145deg, #171d15, #111610); padding: 6px 10px; color: var(--mp-text); text-align: left; box-shadow: inset 0 1px rgb(255 255 255 / 4%); transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease; }
+  .model-picker-trigger:hover, .model-picker-trigger-open { border-color: rgb(184 238 89 / 42%); background: #171e14; }
+  .model-picker-trigger:focus-visible { outline: 2px solid rgb(184 238 89 / 75%); outline-offset: 2px; }
+  .model-picker-trigger:disabled { cursor: not-allowed; opacity: .5; }
+  .model-provider-token { display: grid; width: 23px; height: 23px; flex: 0 0 auto; place-items: center; border: 1px solid rgb(184 238 89 / 18%); border-radius: 7px; background: rgb(184 238 89 / 8%); color: var(--mp-accent-soft); font-size: 8px; font-weight: 800; letter-spacing: .02em; }
+  .model-picker-value { min-width: 0; flex: 1; overflow: hidden; color: #e3e9dc; font-size: 11px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+  .model-picker-chevron { width: 7px; height: 7px; flex: 0 0 auto; margin: -4px 3px 0 4px; border-right: 1.5px solid #a8bb84; border-bottom: 1.5px solid #a8bb84; transform: rotate(45deg); transition: transform 140ms ease, margin 140ms ease; }
+  .model-picker-chevron-open { margin-top: 4px; transform: rotate(225deg); }
+  .model-picker-menu { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: min(380px, calc(100vw - 20px)); max-height: min(440px, 66vh); overflow-y: auto; overscroll-behavior: contain; border: 1px solid rgb(196 226 159 / 17%); border-radius: 13px; background: #10140f; padding: 5px; box-shadow: 0 20px 55px rgb(0 0 0 / 65%), inset 0 1px rgb(255 255 255 / 3%); scrollbar-color: #454f3c #10140f; }
+  .model-picker-option { display: flex; width: 100%; min-height: 49px; align-items: center; gap: 10px; border: 1px solid transparent; border-radius: 8px; padding: 7px 9px; color: #d7dfd0; text-align: left; transition: background 120ms ease, border-color 120ms ease; }
+  .model-picker-option:hover, .model-picker-option-active { border-color: rgb(184 238 89 / 12%); background: rgb(184 238 89 / 7%); }
+  .model-picker-option-selected { color: #f0f5e9; }
+  .model-option-provider { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border: 1px solid rgb(196 226 159 / 12%); border-radius: 8px; background: rgb(255 255 255 / 3%); color: #aeb99f; font-size: 8px; font-weight: 800; }
+  .model-picker-option-selected .model-option-provider { border-color: rgb(184 238 89 / 25%); background: rgb(184 238 89 / 9%); color: var(--mp-accent-soft); }
+  .model-option-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+  .model-option-vendor { color: #849078; font-size: 8px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .model-option-name { overflow: hidden; color: #e0e7d8; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+  .model-option-check { color: var(--mp-accent); font-size: 13px; font-weight: 700; }
   .welcome-panel { position: relative; padding: 48px 24px; }
   .welcome-mark { border-radius: 20px !important; background: radial-gradient(circle at 30% 25%, rgb(184 238 89 / 18%), rgb(184 238 89 / 4%)) !important; box-shadow: 0 0 70px rgb(184 238 89 / 8%), inset 0 1px rgb(255 255 255 / 8%); }
   .welcome-action { border-color: rgb(184 238 89 / 24%) !important; background: rgb(184 238 89 / 4%); }
@@ -1313,7 +1420,9 @@
   @media (max-width: 520px) {
     .app-sidebar { width: 60px; padding-right: 8px; padding-left: 8px; }
     .app-topbar { gap: 10px; padding-right: 12px; padding-left: 12px; }
-    .model-select { max-width: 56vw; min-height: 38px; font-size: 11px; }
+    .model-picker-trigger { width: min(56vw, 260px); min-height: 38px; }
+    .model-picker-menu { width: min(360px, calc(100vw - 16px)); max-height: 62vh; }
+    .model-picker-option { min-height: 46px; }
     .welcome-panel { min-height: 54vh; padding-right: 10px; padding-left: 10px; }
     .settings-card { padding: 15px; }
     .composer-dock { padding-right: 12px; padding-left: 12px; }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import gc
 import json
+import logging
 import os
 import shutil
 import time
@@ -23,6 +24,7 @@ MODEL_FILENAME = "qwen3-4b-q4_k_m.gguf"
 MODEL_REPOSITORY = "Qwen/Qwen3-4B-GGUF"
 MODEL_HF_FILENAME = "Qwen3-4B-Q4_K_M.gguf"
 MODEL_DIRECTORY = Path.home() / ".local" / "share" / "meshpilot" / "models"
+LOGGER = logging.getLogger("meshpilot.local.model")
 
 
 class LocalModelProvider(LLMProvider):
@@ -37,6 +39,8 @@ class LocalModelProvider(LLMProvider):
     def __init__(self, model_path: Path | None = None) -> None:
         self.model_path = model_path or MODEL_DIRECTORY / MODEL_FILENAME
         self._model: Any | None = None
+        self._gpu_layers_active = 0
+        self._gpu_fallback_reason: str | None = None
         self._load_lock = asyncio.Lock()
         self._inference_lock = asyncio.Lock()
         self._last_used = 0.0
@@ -71,6 +75,8 @@ class LocalModelProvider(LLMProvider):
         async with self._inference_lock:
             model = self._model
             self._model = None
+            self._gpu_layers_active = 0
+            self._gpu_fallback_reason = None
             if model is not None:
                 close_method = getattr(model, "close", None)
                 if callable(close_method):
@@ -100,14 +106,45 @@ class LocalModelProvider(LLMProvider):
             await asyncio.to_thread(os.replace, metadata_partial, self.metadata_path)
             self._last_used = 0.0
 
+    def runtime_status(self) -> dict[str, Any]:
+        """Report whether the optional engine and its GPU backend are available."""
+        try:
+            import llama_cpp
+        except ImportError:
+            return {
+                "engine_available": False,
+                "gpu_offload_available": False,
+                "active_gpu_layers": 0,
+                "runtime": "llama.cpp is not installed",
+            }
+        supports_gpu = getattr(llama_cpp, "llama_supports_gpu_offload", None)
+        gpu_available = False
+        if callable(supports_gpu):
+            try:
+                gpu_available = bool(supports_gpu())
+            except Exception:
+                gpu_available = False
+        if self._gpu_layers_active == -1:
+            runtime = "GPU · all layers"
+        elif self._gpu_layers_active > 0:
+            runtime = f"GPU · {self._gpu_layers_active} layers"
+        elif self._model is not None and self._gpu_fallback_reason:
+            runtime = "CPU fallback · GPU model load failed"
+        elif gpu_available:
+            runtime = "CUDA backend ready · model loads on demand"
+        else:
+            runtime = "CPU · CUDA backend not detected"
+        return {
+            "engine_available": True,
+            "gpu_offload_available": gpu_available,
+            "active_gpu_layers": self._gpu_layers_active,
+            "runtime": runtime,
+        }
+
     async def health_check(self) -> bool:
         if not self.model_path.is_file():
             return False
-        try:
-            import llama_cpp  # noqa: F401
-        except ImportError:
-            return False
-        return True
+        return bool(self.runtime_status()["engine_available"])
 
     def start_idle_monitor(self) -> None:
         if self._idle_task is not None and not self._idle_task.done():
@@ -138,11 +175,11 @@ class LocalModelProvider(LLMProvider):
 
     def _load_model_sync(self) -> Any:
         try:
-            from llama_cpp import Llama
+            import llama_cpp
         except ImportError as exc:
             raise ProviderError(
                 self.name,
-                "Local model support is missing; install MeshPilot with the CUDA-enabled [local] extra",
+                "Local model support is missing; rerun the MeshPilot installer to install llama.cpp",
                 retryable=False,
             ) from exc
         if not self.model_path.is_file():
@@ -151,12 +188,33 @@ class LocalModelProvider(LLMProvider):
                 f"Local GGUF is missing at {self.model_path}; download Qwen3 from Settings",
                 retryable=False,
             )
-        return Llama(
-            model_path=str(self.model_path),
-            n_gpu_layers=0,
-            n_ctx=4096,
-            verbose=False,
-        )
+
+        supports_gpu = getattr(llama_cpp, "llama_supports_gpu_offload", None)
+        try:
+            gpu_layers = -1 if callable(supports_gpu) and supports_gpu() else 0
+        except Exception:
+            gpu_layers = 0
+        options = {
+            "model_path": str(self.model_path),
+            "n_ctx": 4096,
+            "n_threads": max(1, (os.cpu_count() or 4) - 1),
+            "verbose": False,
+        }
+        if gpu_layers:
+            try:
+                model = llama_cpp.Llama(**options, n_gpu_layers=gpu_layers)
+                self._gpu_layers_active = gpu_layers
+                self._gpu_fallback_reason = None
+                return model
+            except Exception as exc:
+                self._gpu_fallback_reason = exc.__class__.__name__
+                LOGGER.warning(
+                    "GPU model load failed (%s); retrying with CPU inference",
+                    exc.__class__.__name__,
+                )
+        model = llama_cpp.Llama(**options, n_gpu_layers=0)
+        self._gpu_layers_active = 0
+        return model
 
     async def _get_model(self) -> Any:
         if self._model is not None:
@@ -180,6 +238,8 @@ class LocalModelProvider(LLMProvider):
                 return False
             model = self._model
             self._model = None
+            self._gpu_layers_active = 0
+            self._gpu_fallback_reason = None
             close_method = getattr(model, "close", None)
             if callable(close_method):
                 await asyncio.to_thread(close_method)

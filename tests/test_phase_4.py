@@ -174,7 +174,7 @@ def test_settings_remain_readable_when_os_keyring_is_unavailable(
     assert response.json()["google_api_key"] == {"is_set": False}
 
 
-def test_local_model_load_is_lazy_and_cpu_only(
+def test_local_model_load_is_lazy_and_uses_cpu_when_gpu_backend_is_unavailable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model_path = tmp_path / "qwen.gguf"
@@ -191,11 +191,82 @@ def test_local_model_load_is_lazy_and_cpu_only(
     monkeypatch.setitem(
         __import__("sys").modules,
         "llama_cpp",
-        type("Module", (), {"Llama": FakeLlama})(),
+        type(
+            "Module",
+            (),
+            {
+                "Llama": FakeLlama,
+                "llama_supports_gpu_offload": staticmethod(lambda: False),
+            },
+        )(),
     )
     provider._load_model_sync()
     assert captured["n_gpu_layers"] == 0
     assert captured["model_path"] == str(model_path)
+
+
+def test_local_model_uses_all_gpu_layers_when_cuda_backend_is_available(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model_path = tmp_path / "qwen.gguf"
+    model_path.write_bytes(b"fake")
+    provider = LocalModelProvider(model_path)
+    captured: dict[str, Any] = {}
+
+    class FakeLlama:
+        def __init__(self, **kwargs: Any) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "llama_cpp",
+        type(
+            "Module",
+            (),
+            {
+                "Llama": FakeLlama,
+                "llama_supports_gpu_offload": staticmethod(lambda: True),
+            },
+        )(),
+    )
+
+    provider._load_model_sync()
+
+    assert captured["n_gpu_layers"] == -1
+    assert provider.runtime_status()["active_gpu_layers"] == -1
+
+
+def test_local_model_retries_on_cpu_if_gpu_model_load_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model_path = tmp_path / "qwen.gguf"
+    model_path.write_bytes(b"fake")
+    provider = LocalModelProvider(model_path)
+    attempted_layers: list[int] = []
+
+    class FakeLlama:
+        def __init__(self, **kwargs: Any) -> None:
+            attempted_layers.append(kwargs["n_gpu_layers"])
+            if kwargs["n_gpu_layers"] == -1:
+                raise RuntimeError("out of VRAM")
+
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "llama_cpp",
+        type(
+            "Module",
+            (),
+            {
+                "Llama": FakeLlama,
+                "llama_supports_gpu_offload": staticmethod(lambda: True),
+            },
+        )(),
+    )
+
+    provider._load_model_sync()
+
+    assert attempted_layers == [-1, 0]
+    assert provider.runtime_status()["active_gpu_layers"] == 0
 
 
 def test_local_model_download_is_not_started_automatically(tmp_path: Path) -> None:

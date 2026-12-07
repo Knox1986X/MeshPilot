@@ -276,6 +276,10 @@ class LocalModelStatus(BaseModel):
     installed: bool
     path: str
     size_bytes: int | None = None
+    engine_available: bool = False
+    gpu_offload_available: bool = False
+    active_gpu_layers: int = 0
+    runtime: str = "llama.cpp is not installed"
 
 
 class LocalModelSearchRequest(BaseModel):

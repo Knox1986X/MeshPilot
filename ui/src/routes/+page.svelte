@@ -57,7 +57,7 @@
   let endpointInputs = $state({ arena_base_url: '', arena_bridge_path: '', ollama_base_url: '', custom_base_url: '', custom_model: '', searxng_url: '' });
   let savingSecret = $state('');
   let savingEndpoints = $state(false);
-  let localModel = $state({ installed: false, path: '', size_bytes: null });
+  let localModel = $state({ installed: false, path: '', size_bytes: null, engine_available: false, gpu_offload_available: false, active_gpu_layers: 0, runtime: 'Checking local runtime…' });
   let documents = $state([]);
   let ragStatus = $state({ document_count: 0, chunk_count: 0, vector_count: 0, semantic_model_loaded: false, lexical_search: true });
   let documentCollection = $state('default');
@@ -608,7 +608,7 @@
       if (event.type === 'error') errorMessage = event.message;
       if (event.type === 'done') {
         notice = successMessage;
-        localModel = { installed: true, path: event.path, size_bytes: event.downloaded_bytes };
+        localModel = { ...localModel, installed: true, path: event.path, size_bytes: event.downloaded_bytes };
       }
     });
   }
@@ -955,7 +955,7 @@
               <div class="min-w-0 flex-1">
                 <p class="text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500">Active local slot</p>
                 <p class="mt-1 truncate text-xs font-medium text-slate-200">{localModel.installed ? installedLocalModel : 'No model installed'}</p>
-                <p class="mt-1 text-[10px] text-slate-600">{localModel.installed ? formatModelSize(localModel.size_bytes) : 'One model at a time · llama.cpp CPU'}</p>
+                <p class="mt-1 truncate text-[10px] text-slate-600">{localModel.installed ? `${formatModelSize(localModel.size_bytes)} · ${localModel.runtime}` : 'One model active · CUDA auto-offload when available'}</p>
               </div>
               <span class="model-live-dot" class:model-live={localModel.installed}></span>
             </aside>
@@ -1150,11 +1150,18 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="font-medium text-slate-100">Local model catalog</h2>
-                <p class="mt-1 text-xs text-slate-500">Search Hugging Face and ModelScope for GGUF files; only one model is active. Local inference currently uses llama.cpp on CPU.</p>
+                <p class="mt-1 text-xs text-slate-500">Search Hugging Face and ModelScope for GGUF files. llama.cpp automatically offloads model layers to CUDA when available, with a CPU fallback.</p>
               </div>
               <span class="status-pill" class:status-ready={localModel.installed}>{localModel.installed ? 'Model installed' : 'Not downloaded'}</span>
             </div>
             <p class="mt-3 break-all text-xs text-slate-600">{localModel.path || 'Model path unavailable'}</p>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <span class="status-pill" class:status-ready={localModel.gpu_offload_available}>{localModel.runtime}</span>
+              {#if localModel.gpu_offload_available && localModel.active_gpu_layers === -1}<span class="status-pill status-ready">All layers offloaded</span>{/if}
+            </div>
+            {#if localModel.engine_available && !localModel.gpu_offload_available}
+              <p class="mt-2 text-[10px] leading-5 text-slate-600">GPU acceleration is not built into this runtime. On NVIDIA, install the CUDA toolkit (including nvcc) and rerun the Nobara installer; CPU inference remains available meanwhile.</p>
+            {/if}
             {#if downloadingModel}
               <p class="mt-3 text-xs text-cyan-200" role="status">Model transfer: {downloadProgress?.percent ?? '…'}% ({formatModelSize(downloadProgress?.downloaded_bytes || 0)} / {formatModelSize(downloadProgress?.total_bytes)})</p>
             {/if}

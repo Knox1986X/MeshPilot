@@ -34,6 +34,10 @@ local = [
   "sentence-transformers>=2.6,<6.0",
   "huggingface-hub>=0.23,<2.0",
 ]
+local-inference = [
+  "llama-cpp-python>=0.2.70,<1.0",
+  "huggingface-hub>=0.23,<2.0",
+]
 desktop = [
   "pywebview>=5,<7",
   "pystray>=0.19,<1.0",

@@ -63,6 +63,7 @@ async def local_model_status() -> LocalModelStatus:
         installed=path.is_file(),
         path=str(path),
         size_bytes=path.stat().st_size if path.is_file() else None,
+        **local_model_provider.runtime_status(),
     )
 
 

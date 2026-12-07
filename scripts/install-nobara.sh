@@ -26,7 +26,7 @@ if ! command -v dnf >/dev/null 2>&1; then
   die "dnf was not found; install the dependencies manually, then rerun this script."
 fi
 
-required_packages=(git python3 python3-pip nodejs npm gtk3 webkit2gtk4.1 python3-gobject libayatana-appindicator-gtk3)
+required_packages=(git python3 python3-pip nodejs npm cmake gcc-c++ gtk3 webkit2gtk4.1 python3-gobject libayatana-appindicator-gtk3)
 missing_packages=()
 for package in "${required_packages[@]}"; do
   case "$package" in
@@ -87,8 +87,46 @@ if [[ -x "$INSTALL_DIR/.venv/bin/python" ]]; then
 else
   python3 -m venv --system-site-packages "$INSTALL_DIR/.venv"
 fi
-"$INSTALL_DIR/.venv/bin/python" -m pip install --upgrade pip
-"$INSTALL_DIR/.venv/bin/python" -m pip install -e "${INSTALL_DIR}[desktop]"
+VENV_PYTHON="$INSTALL_DIR/.venv/bin/python"
+"$VENV_PYTHON" -m pip install --upgrade pip
+
+say "Installing the local GGUF runtime"
+CUDA_ARCH=""
+if command -v nvidia-smi >/dev/null 2>&1 && command -v nvcc >/dev/null 2>&1; then
+  compute_cap=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -n 1 | tr -d '.[:space:]' || true)
+  [[ "$compute_cap" =~ ^[0-9]{2,3}$ ]] && CUDA_ARCH="$compute_cap"
+  cuda_signature="${CUDA_ARCH:-auto}"
+  cuda_marker="$INSTALL_DIR/.venv/.meshpilot-cuda-build"
+  gpu_backend_ready=false
+  if [[ -f "$cuda_marker" && "$(cat "$cuda_marker")" == "$cuda_signature" ]] \
+    && "$VENV_PYTHON" -c 'import llama_cpp; raise SystemExit(0 if llama_cpp.llama_supports_gpu_offload() else 1)' >/dev/null 2>&1; then
+    gpu_backend_ready=true
+  fi
+  if [[ "$gpu_backend_ready" == false ]]; then
+    say "CUDA toolkit and NVIDIA GPU detected; building llama.cpp with CUDA${CUDA_ARCH:+ (compute ${CUDA_ARCH:0:1}.${CUDA_ARCH:1})}. This may take several minutes."
+    cuda_cmake_args="-DGGML_CUDA=on"
+    [[ -n "$CUDA_ARCH" ]] && cuda_cmake_args+=" -DCMAKE_CUDA_ARCHITECTURES=$CUDA_ARCH"
+    if CMAKE_ARGS="$cuda_cmake_args" FORCE_CMAKE=1 "$VENV_PYTHON" -m pip install \
+      --force-reinstall --no-cache-dir 'llama-cpp-python>=0.2.70,<1.0' \
+      && "$VENV_PYTHON" -c 'import llama_cpp; assert llama_cpp.llama_supports_gpu_offload()'; then
+      printf '%s' "$cuda_signature" > "$cuda_marker"
+    else
+      say "CUDA build failed or was unavailable; falling back to the CPU llama.cpp backend."
+      "$VENV_PYTHON" -m pip install --force-reinstall --no-cache-dir 'llama-cpp-python>=0.2.70,<1.0' \
+        || die "Could not build either CUDA or CPU llama.cpp. Install compiler dependencies and rerun."
+      rm -f "$cuda_marker"
+    fi
+  else
+    say "Existing CUDA-enabled llama.cpp build detected"
+  fi
+else
+  if command -v nvidia-smi >/dev/null 2>&1; then
+    say "NVIDIA GPU detected, but nvcc is missing. Installing CPU inference; install the CUDA toolkit and rerun to enable GPU offload."
+  else
+    say "No CUDA toolkit detected; installing CPU inference."
+  fi
+fi
+"$VENV_PYTHON" -m pip install -e "${INSTALL_DIR}[desktop,local-inference]"
 
 say "Building the web interface"
 (

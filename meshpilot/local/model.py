@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import json
 import os
 import shutil
 import time
 from collections.abc import AsyncGenerator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
+
+if TYPE_CHECKING:
+    from meshpilot.local.catalog import ModelArtifact
 
 from meshpilot.llm.base import LLMProvider, ProviderError
 
@@ -26,7 +30,7 @@ class LocalModelProvider(LLMProvider):
 
     name = "local"
     secret_name = ""
-    default_model = "qwen3-4b-q4_k_m"
+    legacy_default_model = "qwen3-4b-q4_k_m"
     idle_timeout_seconds = 10 * 60
     idle_check_seconds = 60
 
@@ -39,11 +43,62 @@ class LocalModelProvider(LLMProvider):
         self._idle_task: asyncio.Task[None] | None = None
         self._idle_stop: asyncio.Event | None = None
 
+    @property
+    def metadata_path(self) -> Path:
+        return self.model_path.with_suffix(self.model_path.suffix + ".metadata.json")
+
+    @property
+    def default_model(self) -> str:
+        try:
+            metadata = json.loads(self.metadata_path.read_text(encoding="utf-8"))
+            model_name = metadata.get("model_name")
+            if isinstance(model_name, str) and model_name:
+                return model_name
+        except (OSError, ValueError, AttributeError):
+            pass
+        return self.legacy_default_model
+
     def is_configured(self) -> bool:
         return self.model_path.is_file()
 
     def available_models(self) -> list[str]:
         return [self.default_model]
+
+    async def install_catalog_model(
+        self, partial_path: Path, artifact: ModelArtifact
+    ) -> None:
+        """Atomically activate one verified model, unloading the prior local model."""
+        async with self._inference_lock:
+            model = self._model
+            self._model = None
+            if model is not None:
+                close_method = getattr(model, "close", None)
+                if callable(close_method):
+                    await asyncio.to_thread(close_method)
+                del model
+                await asyncio.to_thread(gc.collect)
+            self.model_path.parent.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(os.replace, partial_path, self.model_path)
+            metadata = {
+                "model_name": artifact.repository_id
+                + "/"
+                + Path(artifact.filename).name,
+                "source": artifact.source,
+                "repository_id": artifact.repository_id,
+                "revision": artifact.revision,
+                "filename": artifact.filename,
+                "sha256": artifact.sha256,
+            }
+            metadata_partial = self.metadata_path.with_suffix(
+                self.metadata_path.suffix + ".partial"
+            )
+            await asyncio.to_thread(
+                metadata_partial.write_text,
+                json.dumps(metadata, ensure_ascii=True),
+                "utf-8",
+            )
+            await asyncio.to_thread(os.replace, metadata_partial, self.metadata_path)
+            self._last_used = 0.0
 
     async def health_check(self) -> bool:
         if not self.model_path.is_file():
@@ -74,7 +129,9 @@ class LocalModelProvider(LLMProvider):
             return
         while True:
             try:
-                await asyncio.wait_for(stop_event.wait(), timeout=self.idle_check_seconds)
+                await asyncio.wait_for(
+                    stop_event.wait(), timeout=self.idle_check_seconds
+                )
                 return
             except TimeoutError:
                 await self.unload_if_idle()
@@ -116,7 +173,10 @@ class LocalModelProvider(LLMProvider):
         if time.monotonic() - self._last_used < self.idle_timeout_seconds:
             return False
         async with self._inference_lock:
-            if self._model is None or time.monotonic() - self._last_used < self.idle_timeout_seconds:
+            if (
+                self._model is None
+                or time.monotonic() - self._last_used < self.idle_timeout_seconds
+            ):
                 return False
             model = self._model
             self._model = None
@@ -151,7 +211,10 @@ class LocalModelProvider(LLMProvider):
                     if isinstance(content, str) and content:
                         yield content
                 except Exception as exc:
-                    raise ProviderError(self.name, f"Local model inference failed ({exc.__class__.__name__})") from exc
+                    raise ProviderError(
+                        self.name,
+                        f"Local model inference failed ({exc.__class__.__name__})",
+                    ) from exc
                 finally:
                     self._last_used = time.monotonic()
                 return
@@ -177,19 +240,29 @@ class LocalModelProvider(LLMProvider):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                raise ProviderError(self.name, f"Local model inference failed ({exc.__class__.__name__})") from exc
+                raise ProviderError(
+                    self.name,
+                    f"Local model inference failed ({exc.__class__.__name__})",
+                ) from exc
             finally:
                 self._last_used = time.monotonic()
 
     async def download_model(self) -> AsyncGenerator[dict[str, Any], None]:
         """Download the pinned quantized GGUF and yield byte progress updates."""
         if self.model_path.is_file():
-            yield {"type": "done", "path": str(self.model_path), "downloaded_bytes": self.model_path.stat().st_size}
+            yield {
+                "type": "done",
+                "path": str(self.model_path),
+                "downloaded_bytes": self.model_path.stat().st_size,
+            }
             return
         try:
             from huggingface_hub import hf_hub_url
         except ImportError:
-            yield {"type": "error", "message": "Install MeshPilot with the [local] extra to download the local model."}
+            yield {
+                "type": "error",
+                "message": "Install MeshPilot with the [local] extra to download the local model.",
+            }
             return
 
         self.model_path.parent.mkdir(parents=True, exist_ok=True)
@@ -199,31 +272,41 @@ class LocalModelProvider(LLMProvider):
         total: int | None = None
         last_report = 0.0
         try:
-            async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
-                async with client.stream("GET", url) as response:
-                    if not response.is_success:
-                        await response.aread()
-                        raise RuntimeError(f"Hugging Face Hub returned HTTP {response.status_code}")
-                    header = response.headers.get("content-length")
-                    total = int(header) if header and header.isdigit() else None
-                    if total is not None and shutil.disk_usage(self.model_path.parent).free < total + 100 * 1024 * 1024:
-                        raise OSError("Not enough free disk space for the quantized model")
-                    with partial_path.open("wb") as output:
-                        async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):
-                            if not chunk:
-                                continue
-                            await asyncio.to_thread(output.write, chunk)
-                            downloaded += len(chunk)
-                            now = time.monotonic()
-                            if now - last_report >= 0.5:
-                                percent = round(downloaded * 100 / total, 2) if total else None
-                                yield {
-                                    "type": "progress",
-                                    "downloaded_bytes": downloaded,
-                                    "total_bytes": total,
-                                    "percent": percent,
-                                }
-                                last_report = now
+            async with (
+                httpx.AsyncClient(timeout=None, follow_redirects=True) as client,
+                client.stream("GET", url) as response,
+            ):
+                if not response.is_success:
+                    await response.aread()
+                    raise RuntimeError(
+                        f"Hugging Face Hub returned HTTP {response.status_code}"
+                    )
+                header = response.headers.get("content-length")
+                total = int(header) if header and header.isdigit() else None
+                if (
+                    total is not None
+                    and shutil.disk_usage(self.model_path.parent).free
+                    < total + 100 * 1024 * 1024
+                ):
+                    raise OSError("Not enough free disk space for the quantized model")
+                with partial_path.open("wb") as output:
+                    async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):
+                        if not chunk:
+                            continue
+                        await asyncio.to_thread(output.write, chunk)
+                        downloaded += len(chunk)
+                        now = time.monotonic()
+                        if now - last_report >= 0.5:
+                            percent = (
+                                round(downloaded * 100 / total, 2) if total else None
+                            )
+                            yield {
+                                "type": "progress",
+                                "downloaded_bytes": downloaded,
+                                "total_bytes": total,
+                                "percent": percent,
+                            }
+                            last_report = now
             await asyncio.to_thread(os.replace, partial_path, self.model_path)
             yield {
                 "type": "done",

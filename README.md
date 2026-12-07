@@ -10,7 +10,7 @@ MeshPilot is a free, modular desktop AI aggregator for Nobara, CachyOS, and othe
 - Streaming chat with cancellation, regeneration, editing, model selection, provider health and manual retry
 - Provider credentials stored exclusively in the operating system keyring; non-secret endpoint settings are stored in SQLite
 - Managed local LMArenaBridge discovery/start/stop; an unverified upstream CLI is not executed
-- Optional lazy-loaded CPU-only Qwen3 GGUF inference with idle unload, explicit Hub download, or user-selected GGUF upload with SSE progress
+- Optional lazy-loaded CPU-only GGUF inference with idle unload, Hub search across Hugging Face and ModelScope, explicit hash-verified downloads, and user-selected GGUF upload with SSE progress
 - Optional SearXNG web search with SQLite caching, source citations, and an explicit per-turn toggle; retrieved snippets stay in user-role context and are treated as untrusted
 - Local document RAG for PDF, DOCX, TXT, Markdown, and HTML; hybrid SQLite-vec/CPU MiniLM plus BM25 retrieval with lexical-only fallback
 - Documents are indexed into local SQLite chunks; originals are not retained, and excerpts enter prompts only as untrusted user-turn context

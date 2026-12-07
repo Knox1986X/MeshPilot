@@ -276,3 +276,39 @@ class LocalModelStatus(BaseModel):
     installed: bool
     path: str
     size_bytes: int | None = None
+
+
+class LocalModelSearchRequest(BaseModel):
+    query: str = Field(min_length=2, max_length=120)
+    limit: int = Field(default=10, ge=1, le=20)
+
+
+class LocalModelArtifact(BaseModel):
+    id: str
+    source: Literal["huggingface", "modelscope"]
+    repository_id: str = Field(min_length=3, max_length=200)
+    revision: str = Field(min_length=1, max_length=128)
+    filename: str = Field(min_length=1, max_length=500)
+    model_name: str = Field(min_length=1, max_length=300)
+    size_bytes: int | None = Field(default=None, ge=0)
+    sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+    downloads: int | None = Field(default=None, ge=0)
+    likes: int | None = Field(default=None, ge=0)
+    license: str | None = Field(default=None, max_length=80)
+
+
+class LocalModelSourceIssue(BaseModel):
+    source: Literal["huggingface", "modelscope"]
+    error: str = Field(max_length=240)
+
+
+class LocalModelSearchResponse(BaseModel):
+    results: list[LocalModelArtifact]
+    source_issues: list[LocalModelSourceIssue]
+
+
+class LocalModelDownloadRequest(BaseModel):
+    source: Literal["huggingface", "modelscope"]
+    repository_id: str = Field(min_length=3, max_length=200)
+    revision: str = Field(min_length=1, max_length=128)
+    filename: str = Field(min_length=1, max_length=500)

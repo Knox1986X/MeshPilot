@@ -18,6 +18,8 @@
     uploadDocument as uploadDocumentRequest,
     deleteDocument as deleteDocumentRequest,
     downloadLocalModel,
+    downloadCatalogModel,
+    searchLocalModels,
     uploadLocalModel,
     retryProvider as retryProviderRequest,
     listChats,
@@ -65,6 +67,10 @@
   let savingMemory = $state(false);
   let downloadingModel = $state(false);
   let downloadProgress = $state(null);
+  let modelSearchQuery = $state('');
+  let modelSearchResults = $state([]);
+  let modelSearchIssues = $state([]);
+  let searchingModels = $state(false);
   let retryingProvider = $state('');
   let editingIndex = $state(null);
   let activeRequestId = $state(null);
@@ -558,6 +564,57 @@
     }
   }
 
+  async function searchModels() {
+    const query = modelSearchQuery.trim();
+    if (query.length < 2 || searchingModels) return;
+    searchingModels = true;
+    modelSearchIssues = [];
+    errorMessage = '';
+    try {
+      const response = await searchLocalModels(query);
+      modelSearchResults = response.results;
+      modelSearchIssues = response.source_issues;
+      if (!response.results.length) notice = 'No GGUF files found on the connected model hubs.';
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      searchingModels = false;
+    }
+  }
+
+  async function downloadCatalogArtifact(artifact) {
+    if (!artifact.sha256 || downloadingModel) return;
+    downloadingModel = true;
+    downloadProgress = { type: 'progress', percent: 0, downloaded_bytes: 0 };
+    errorMessage = '';
+    try {
+      await consumeModelProgress(
+        await downloadCatalogModel(artifact),
+        `Installed ${artifact.model_name} as the active local model.`,
+      );
+      localModel = await getLocalModelStatus();
+      await refreshProviders();
+      const localModelId = `local:${artifact.repository_id}/${artifact.filename.split('/').pop()}`;
+      if (configuredModels.some((item) => item.value === localModelId)) changeModel(localModelId);
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      downloadingModel = false;
+    }
+  }
+
+  function formatModelSize(size) {
+    if (!Number.isFinite(size) || size < 0) return 'Size unavailable';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let value = size;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit += 1;
+    }
+    return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+  }
+
   async function uploadModel(event) {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -888,14 +945,44 @@
           <section class="settings-card mt-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 class="font-medium text-slate-100">Local Qwen3 fallback</h2>
-                <p class="mt-1 text-xs text-slate-500">CPU-only inference, loaded on demand and unloaded after 10 idle minutes.</p>
+                <h2 class="font-medium text-slate-100">Local model catalog</h2>
+                <p class="mt-1 text-xs text-slate-500">Search Hugging Face and ModelScope for GGUF files; only one model is active. Local inference currently uses llama.cpp on CPU.</p>
               </div>
               <span class="status-pill" class:status-ready={localModel.installed}>{localModel.installed ? 'Model installed' : 'Not downloaded'}</span>
             </div>
             <p class="mt-3 break-all text-xs text-slate-600">{localModel.path || 'Model path unavailable'}</p>
             {#if downloadingModel}
-              <p class="mt-3 text-xs text-cyan-200" role="status">Model transfer: {downloadProgress?.percent ?? '…'}% ({((downloadProgress?.downloaded_bytes || 0) / 1048576).toFixed(1)} MiB)</p>
+              <p class="mt-3 text-xs text-cyan-200" role="status">Model transfer: {downloadProgress?.percent ?? '…'}% ({formatModelSize(downloadProgress?.downloaded_bytes || 0)} / {formatModelSize(downloadProgress?.total_bytes)})</p>
+            {/if}
+            <form onsubmit={(event) => { event.preventDefault(); searchModels(); }} class="mt-4 flex flex-wrap gap-2">
+              <input bind:value={modelSearchQuery} maxlength="120" minlength="2" required class="key-input min-w-[220px] flex-1" aria-label="Search GGUF models" placeholder="Search models, e.g. Qwen 3 4B" />
+              <button type="submit" disabled={searchingModels || modelSearchQuery.trim().length < 2} class="settings-button">{searchingModels ? 'Searching hubs…' : 'Search GGUF'}</button>
+            </form>
+            {#if modelSearchIssues.length}
+              <div class="mt-3 space-y-1 text-[11px] text-amber-200/80">
+                {#each modelSearchIssues as issue (`${issue.source}:${issue.error}`)}
+                  <p>{issue.source}: {issue.error}</p>
+                {/each}
+              </div>
+            {/if}
+            {#if modelSearchResults.length}
+              <div class="mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
+                {#each modelSearchResults as artifact (artifact.id)}
+                  <article class="rounded-lg border border-white/5 bg-white/[0.025] p-3">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                      <div class="min-w-0">
+                        <p class="break-all text-xs font-medium text-slate-200">{artifact.model_name}</p>
+                        <p class="mt-1 text-[11px] text-slate-500">{artifact.source} · {formatModelSize(artifact.size_bytes)}{artifact.license ? ` · ${artifact.license}` : ''}</p>
+                        <p class="mt-1 break-all text-[10px] text-slate-600">{artifact.repository_id} · SHA-256 {artifact.sha256 ? artifact.sha256.slice(0, 12) : 'not provided — download disabled'}</p>
+                        {#if artifact.downloads !== null || artifact.likes !== null}
+                          <p class="mt-1 text-[10px] text-slate-600">Hub activity: {artifact.downloads ?? '—'} downloads · {artifact.likes ?? '—'} likes</p>
+                        {/if}
+                      </div>
+                      <button onclick={() => downloadCatalogArtifact(artifact)} disabled={downloadingModel || !artifact.sha256 || !artifact.size_bytes || artifact.size_bytes > 256 * 1024 ** 3} title={!artifact.sha256 ? 'Hub did not provide a SHA-256 checksum' : !artifact.size_bytes || artifact.size_bytes > 256 * 1024 ** 3 ? 'File size metadata is missing or exceeds 256 GiB' : 'Verify and install this GGUF'} class="settings-button shrink-0">{downloadingModel ? 'Downloading…' : 'Download & activate'}</button>
+                    </div>
+                  </article>
+                {/each}
+              </div>
             {/if}
             <div class="mt-4 flex flex-wrap gap-2">
               <button onclick={downloadModel} disabled={downloadingModel || localModel.installed} class="settings-button">{downloadingModel ? 'Downloading…' : localModel.installed ? 'Model ready' : 'Download Qwen3 GGUF'}</button>
@@ -903,7 +990,7 @@
                 <input type="file" accept=".gguf,application/octet-stream" onchange={uploadModel} disabled={downloadingModel || localModel.installed} class="sr-only" />
               </label>
             </div>
-            <p class="mt-2 text-[11px] text-slate-600">No model is downloaded automatically. Choose a local GGUF or start an explicit multi-gigabyte download.</p>
+            <p class="mt-2 text-[11px] text-slate-600">Nothing downloads until you click. MeshPilot pins the hub revision, restricts transfers to official hub domains, and verifies the hub SHA-256, file size and GGUF header. It never extracts archives or runs downloaded code; weights are parsed only when you explicitly use the Local model. These checks reduce risk, but are not antivirus and cannot guarantee a publisher or model is harmless.</p>
           </section>
 
           <div class="mt-8 rounded-xl border border-white/5 bg-white/[0.02] p-5">

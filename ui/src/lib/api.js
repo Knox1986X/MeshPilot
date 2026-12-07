@@ -94,6 +94,33 @@ export function deleteMemory(id) {
   return jsonRequest(`/memory/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+export async function searchLocalModels(query) {
+  return jsonRequest('/local/models/search', {
+    method: 'POST',
+    body: JSON.stringify({ query, limit: 12 }),
+  });
+}
+
+export async function downloadCatalogModel(artifact) {
+  const response = await fetch(`${API_ROOT}/local/models/download`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      source: artifact.source,
+      repository_id: artifact.repository_id,
+      revision: artifact.revision,
+      filename: artifact.filename,
+    }),
+  });
+  if (!response.ok) {
+    let detail = `Model download failed (${response.status})`;
+    try { detail = (await response.json()).detail || detail; } catch { /* use HTTP fallback */ }
+    throw new Error(detail);
+  }
+  if (!response.body) throw new Error('Streaming response is unavailable in this browser');
+  return response.body;
+}
+
 export async function downloadLocalModel() {
   const response = await fetch(`${API_ROOT}/local/model/download`, { method: 'POST' });
   if (!response.ok) {

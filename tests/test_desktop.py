@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import socket
 import sys
+from pathlib import Path
 import types
 from typing import Any
 
@@ -40,6 +41,19 @@ def test_desktop_starts_and_stops_loopback_api() -> None:
         desktop._stop_backend()
 
     assert desktop.server_thread is None
+
+
+def test_startup_clears_webview_cache_but_preserves_local_state(tmp_path: Path) -> None:
+    for directory in ("cache", "domcache", "localstorage"):
+        target = tmp_path / directory
+        target.mkdir()
+        (target / "marker").write_text("keep-or-clear")
+
+    DesktopApplication._clear_webview_cache(tmp_path)
+
+    assert not (tmp_path / "cache").exists()
+    assert not (tmp_path / "domcache").exists()
+    assert (tmp_path / "localstorage" / "marker").read_text() == "keep-or-clear"
 
 
 def test_window_close_hides_to_tray_unless_quitting() -> None:

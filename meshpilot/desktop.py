@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import socket
 import sys
 import threading
@@ -161,6 +162,14 @@ class DesktopApplication:
             self.window.hide()
         return False
 
+    @staticmethod
+    def _clear_webview_cache(storage_path: Path) -> None:
+        """Discard WebKit's persistent HTTP/DOM cache while retaining local state."""
+        for cache_name in ("cache", "domcache"):
+            cache_dir = storage_path / cache_name
+            if cache_dir.exists():
+                shutil.rmtree(cache_dir)
+
     def _stop_backend(self) -> None:
         if self.server is not None:
             self.server.should_exit = True
@@ -197,6 +206,7 @@ class DesktopApplication:
             data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
             storage_path = data_home / "meshpilot" / "webview"
             storage_path.mkdir(parents=True, exist_ok=True)
+            self._clear_webview_cache(storage_path)
             webview.start(
                 debug=False,
                 gui="gtk",

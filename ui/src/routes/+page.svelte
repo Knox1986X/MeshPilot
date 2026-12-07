@@ -385,6 +385,11 @@
     } finally {
       sending = false;
       activeRequestId = null;
+      if (errorMessage) {
+        const generationError = errorMessage;
+        await refreshProviders();
+        errorMessage = generationError;
+      }
       await tick();
       composer?.focus();
     }

@@ -206,13 +206,16 @@ class LLMRouter:
         """Generate token/error/done events while attempting provider failover."""
         ordered, preferred, requested_model = self._provider_order(model)
         attempted_any = False
+        failure_details: list[str] = []
         for provider_index, provider in enumerate(ordered):
             if not self._configured(provider):
+                failure_details.append(f"{provider.name}: API key is not configured")
                 await self._set_health(provider.name, "down", "API key is not configured")
                 if provider_index < len(ordered) - 1:
                     yield {"type": "error", "message": f"{provider.name} is not configured; switching to the next provider."}
                 continue
             if await self._recently_degraded(provider.name):
+                failure_details.append(f"{provider.name}: provider is in degraded cooldown")
                 if provider_index < len(ordered) - 1:
                     yield {"type": "error", "message": f"{provider.name} is temporarily degraded; switching to the next provider."}
                 continue
@@ -221,6 +224,7 @@ class LLMRouter:
             except Exception:
                 available = False
             if not available:
+                failure_details.append(f"{provider.name}: provider is not reachable or has no usable models")
                 await self._set_health(provider.name, "down", "Provider is not reachable or has no usable models")
                 if provider_index < len(ordered) - 1:
                     yield {"type": "error", "message": f"{provider.name} is not reachable; switching to the next provider."}
@@ -228,6 +232,8 @@ class LLMRouter:
 
             attempted_any = True
             selected_model = requested_model if provider.name == preferred and requested_model else provider.default_model
+            if selected_model not in provider.available_models():
+                selected_model = provider.default_model
             for attempt in range(3):
                 started = time.perf_counter()
                 chunks: list[str] = []
@@ -302,6 +308,7 @@ class LLMRouter:
                         if exc.cooldown_seconds is not None:
                             provider.degraded_cooldown_seconds = exc.cooldown_seconds
                     reason = str(exc) if isinstance(exc, ProviderError) else f"{provider.name} request failed ({exc.__class__.__name__})"
+                    failure_details.append(f"{provider.name}: {reason[:240]}")
                     if chunks:
                         yield {"type": "error", "message": f"Discarding incomplete response from {provider.name} before retry/failover.", "reset": True}
                     if retryable and attempt < 2:
@@ -311,7 +318,13 @@ class LLMRouter:
                     yield {"type": "error", "message": f"Provider {provider.name} failed: {reason}. Trying the next provider."}
                     break
 
-        message = "No configured LLM provider is currently available." if not attempted_any else "All configured LLM providers failed."
+        details = "; ".join(dict.fromkeys(failure_details))
+        if not attempted_any:
+            message = "No configured LLM provider is currently available. Check API keys and provider health."
+        else:
+            message = "All configured LLM providers failed."
+        if details:
+            message = f"{message} Details: {details}"
         yield {"type": "error", "message": message, "final": True}
 
     async def complete(

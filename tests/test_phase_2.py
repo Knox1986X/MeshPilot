@@ -172,6 +172,7 @@ class FakeProvider(LLMProvider):
         self.fail = fail
         self.configured = configured
         self.calls = 0
+        self.requested_models: list[str] = []
 
     def is_configured(self) -> bool:
         return self.configured
@@ -187,6 +188,7 @@ class FakeProvider(LLMProvider):
         **kwargs: Any,
     ) -> AsyncGenerator[str, None]:
         self.calls += 1
+        self.requested_models.append(model)
         if self.fail:
             raise ProviderError(self.name, "simulated temporary outage")
         yield "fallback response"
@@ -230,7 +232,50 @@ def test_router_rejects_unconfigured_provider(tmp_path: Path) -> None:
 
     async def run() -> None:
         await db.initialize()
-        with pytest.raises(AllProvidersFailed):
+        with pytest.raises(AllProvidersFailed, match="disabled: API key is not configured"):
             await router.complete([{"role": "user", "content": "hello"}])
 
     asyncio.run(run())
+
+
+def test_groq_model_catalog_filters_inactive_and_non_chat_models() -> None:
+    models = GroqProvider._parse_model_list({"data": [
+        {"id": "llama-live", "active": True},
+        {"id": "llama-retired", "active": False},
+        {"id": "whisper-large-v3", "active": True},
+        {"id": "embed-model", "active": True},
+    ]})
+    assert models == ["llama-live"]
+
+
+def test_router_surfaces_provider_failure_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def no_wait(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr("meshpilot.llm.router.asyncio.sleep", no_wait)
+    db = Database(tmp_path / "provider-error.db")
+    provider = FakeProvider("groq", fail=True)
+    router = LLMRouter(db=db, providers=[provider])
+
+    async def run() -> None:
+        await db.initialize()
+        with pytest.raises(AllProvidersFailed, match="groq: simulated temporary outage"):
+            await router.complete([{"role": "user", "content": "hello"}])
+
+    asyncio.run(run())
+
+
+def test_router_falls_back_to_default_when_requested_model_is_unavailable(tmp_path: Path) -> None:
+    db = Database(tmp_path / "retired-model.db")
+    provider = FakeProvider("groq")
+    router = LLMRouter(db=db, providers=[provider])
+
+    async def run() -> dict[str, Any]:
+        await db.initialize()
+        return await router.complete(
+            [{"role": "user", "content": "hello"}], model="groq:retired-model"
+        )
+
+    result = asyncio.run(run())
+    assert provider.requested_models == ["groq-model"]
+    assert result["model"] == "groq-model"

@@ -24,9 +24,52 @@ class GroqProvider(LLMProvider):
     def __init__(self, timeout: float = 90.0) -> None:
         self.timeout = timeout
         self._requests: deque[float] = deque()
+        self._models: list[str] = [self.default_model]
 
     def available_models(self) -> list[str]:
-        return [self.default_model]
+        return list(self._models)
+
+    @staticmethod
+    def _parse_model_list(payload: dict[str, Any]) -> list[str]:
+        """Keep active text/chat models from Groq's live model catalogue."""
+        raw_models = payload.get("data", [])
+        if not isinstance(raw_models, list):
+            return []
+        excluded = ("whisper", "embed", "speech", "transcription", "tts")
+        models: list[str] = []
+        for item in raw_models:
+            if not isinstance(item, dict):
+                continue
+            model_id = item.get("id")
+            if not isinstance(model_id, str) or not model_id:
+                continue
+            if item.get("active") is False or any(term in model_id.casefold() for term in excluded):
+                continue
+            models.append(model_id)
+        return models
+
+    async def refresh_models(self) -> list[str]:
+        api_key = get_secret(self.secret_name)
+        if not api_key:
+            self._models = []
+            return []
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                response = await client.get(
+                    f"{self.base_url}/models",
+                    headers={"authorization": f"Bearer {api_key}"},
+                )
+            if not response.is_success:
+                return []
+            self._models = self._parse_model_list(response.json())
+            if self._models and self.default_model not in self._models:
+                self.default_model = self._models[0]
+        except (httpx.HTTPError, ValueError):
+            return self.available_models()
+        return self.available_models()
+
+    async def is_available(self) -> bool:
+        return bool(await self.refresh_models())
 
     def _reserve_request(self) -> None:
         now = time.monotonic()
@@ -107,15 +150,4 @@ class GroqProvider(LLMProvider):
             return ""
 
     async def health_check(self) -> bool:
-        api_key = get_secret(self.secret_name)
-        if not api_key:
-            return False
-        try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                response = await client.get(
-                    f"{self.base_url}/models",
-                    headers={"authorization": f"Bearer {api_key}"},
-                )
-            return response.is_success
-        except httpx.HTTPError:
-            return False
+        return bool(await self.refresh_models())

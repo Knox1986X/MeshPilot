@@ -130,13 +130,9 @@ chmod 0644 "$APPLICATION_DIR/meshpilot.desktop"
 # closing its window only hides it to the tray. Restart it so the fresh build
 # is actually shown after this installer completes.
 mapfile -t running_desktop_pids < <(
-  python3 - "$INSTALL_DIR" <<'PY'
-import os
-import sys
+  python3 - <<'PY'
 from pathlib import Path
 
-install_dir = Path(sys.argv[1]).resolve()
-launcher = (install_dir / ".venv" / "bin" / "meshpilot").resolve()
 for process in Path("/proc").iterdir():
     if not process.name.isdigit():
         continue
@@ -144,9 +140,9 @@ for process in Path("/proc").iterdir():
         arguments = [arg.decode(errors="replace") for arg in (process / "cmdline").read_bytes().split(b"\0") if arg]
     except (OSError, PermissionError):
         continue
-    if "--desktop" not in arguments:
-        continue
-    if any(arg == str(launcher) or (arg.startswith("/") and Path(arg).resolve() == launcher) for arg in arguments):
+    # The app may have been launched through ~/.local/bin, a desktop-menu
+    # alias, or an older checkout. Match its command identity, not one path.
+    if "--desktop" in arguments and any("meshpilot" in arg.lower() for arg in arguments):
         print(process.name)
 PY
 )
@@ -171,8 +167,16 @@ if ((${#running_desktop_pids[@]})); then
     STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/meshpilot"
     mkdir -p "$STATE_DIR"
     nohup "$INSTALL_DIR/.venv/bin/meshpilot" --desktop >"$STATE_DIR/desktop.log" 2>&1 </dev/null &
-    say "Started the updated desktop app in the background (log: $STATE_DIR/desktop.log)."
+    new_pid=$!
+    sleep 2
+    if kill -0 "$new_pid" 2>/dev/null; then
+      say "Started the updated desktop app in the background (log: $STATE_DIR/desktop.log)."
+    else
+      say "The updated desktop app did not stay running. Check $STATE_DIR/desktop.log, then launch it from the application menu."
+    fi
   fi
+else
+  say "No running MeshPilot desktop process was detected; the files were updated, but no window was restarted."
 fi
 
 say "Installation and production build complete."

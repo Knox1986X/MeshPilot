@@ -32,6 +32,7 @@
   import { renderMarkdown } from '../lib/markdown.js';
 
   let activeTab = $state('chat');
+  let modelSourceFilter = $state('all');
   let messages = $state([]);
   let chats = $state([]);
   let chatId = $state(null);
@@ -84,6 +85,10 @@
       provider: provider.provider,
       model,
     }))));
+  let visibleModelResults = $derived(modelSourceFilter === 'all'
+    ? modelSearchResults
+    : modelSearchResults.filter((artifact) => artifact.source === modelSourceFilter));
+  let installedLocalModel = $derived(providerModels.find((provider) => provider.provider === 'local')?.models?.[0] || 'No model selected');
 
   onMount(() => {
     refreshSettings();
@@ -231,6 +236,10 @@
     }
     if (path === '/settings') {
       activeTab = 'settings';
+      return;
+    }
+    if (path === '/models') {
+      activeTab = 'models';
       return;
     }
     activeTab = 'chat';
@@ -603,6 +612,11 @@
     }
   }
 
+  function modelQuantization(filename = '') {
+    const match = filename.match(/(?:^|[-_.])(IQ\d_[A-Z0-9]+|Q\d_K_[A-Z_M]+|Q\d_[A-Z0-9]+|F16|F32|BF16)(?=[-_.]|$)/i);
+    return match ? match[1].toUpperCase() : 'GGUF';
+  }
+
   function formatModelSize(size) {
     if (!Number.isFinite(size) || size < 0) return 'Size unavailable';
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -639,11 +653,11 @@
   <meta name="description" content="Private, multi-provider AI chat running locally." />
 </svelte:head>
 
-<div class="flex min-h-screen bg-[#0b1020] text-slate-100">
-  <aside class="flex w-64 shrink-0 flex-col border-r border-white/5 bg-[#0e1425] px-4 py-5 max-[760px]:w-[76px] max-[760px]:px-3">
+<div class="app-shell flex min-h-screen text-slate-100">
+  <aside class="app-sidebar flex w-64 shrink-0 flex-col border-r border-white/5 px-4 py-5 max-[760px]:w-[76px] max-[760px]:px-3">
     <button onclick={newChat} class="flex items-center gap-3 px-2 text-left">
-      <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-400/10 ring-1 ring-cyan-300/25">
-        <span class="h-3.5 w-3.5 rounded-full bg-cyan-300 shadow-[0_0_20px_rgba(103,232,249,0.8)]"></span>
+      <div class="brand-mark grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-400/10 ring-1 ring-cyan-300/25">
+        <span class="brand-orb h-3.5 w-3.5 rounded-full bg-cyan-300 shadow-[0_0_20px_rgba(184,238,89,0.65)]"></span>
       </div>
       <span class="text-sm font-bold tracking-[0.15em] text-cyan-100 max-[760px]:hidden">MESHPILOT</span>
     </button>
@@ -655,6 +669,9 @@
     <nav class="mt-5 space-y-1" aria-label="Main navigation">
       <button onclick={() => navigate('/chat/new')} class:nav-active={activeTab === 'chat'} class="nav-item" aria-current={activeTab === 'chat' ? 'page' : undefined}>
         <span class="text-lg">◌</span><span class="max-[760px]:hidden">Chat</span>
+      </button>
+      <button onclick={() => navigate('/models')} class:nav-active={activeTab === 'models'} class="nav-item" aria-current={activeTab === 'models' ? 'page' : undefined}>
+        <span class="text-lg">▦</span><span class="max-[760px]:hidden">Model library</span>
       </button>
       <button onclick={() => navigate('/settings')} class:nav-active={activeTab === 'settings'} class="nav-item" aria-current={activeTab === 'settings' ? 'page' : undefined}>
         <span class="text-lg">⚙</span><span class="max-[760px]:hidden">Settings</span>
@@ -690,20 +707,20 @@
           </div>
         {/each}
       </div>
-      <p class="mt-5 text-[10px] text-slate-600">Phase 4 · Provider failover</p>
+      <p class="mt-5 text-[10px] font-medium tracking-[0.08em] text-slate-600">LOCAL-FIRST · AI ROUTING</p>
     </div>
   </aside>
 
-  <main class="flex min-w-0 flex-1 flex-col">
-    <header class="flex min-h-[72px] items-center justify-between gap-4 border-b border-white/5 px-7 py-3 max-[760px]:px-4">
+  <main class="app-main flex min-w-0 flex-1 flex-col">
+    <header class="app-topbar flex min-h-[72px] items-center justify-between gap-4 border-b border-white/5 px-7 py-3 max-[760px]:px-4">
       <div class="min-w-0">
-        <p class="truncate text-sm font-semibold text-slate-100">{activeTab === 'chat' ? chatTitle : 'Settings'}</p>
-        <p class="mt-0.5 text-xs text-slate-500">{activeTab === 'chat' ? 'Conversation saved locally' : 'Credentials stay on this device'}</p>
+        <p class="truncate text-sm font-semibold text-slate-100">{activeTab === 'chat' ? chatTitle : activeTab === 'models' ? 'Model library' : 'Settings'}</p>
+        <p class="mt-0.5 text-xs text-slate-500">{activeTab === 'chat' ? 'Conversation saved locally' : activeTab === 'models' ? 'Discover · verify · run locally' : 'Credentials stay on this device'}</p>
       </div>
       {#if activeTab === 'chat'}
         <label class="flex shrink-0 items-center gap-2 text-xs text-slate-500">
           <span class="max-[520px]:hidden">Model</span>
-          <select value={selectedModel} onchange={(event) => changeModel(event.currentTarget.value)} disabled={!configuredModels.length} class="max-w-56 rounded-lg border border-white/10 bg-[#111a2e] px-3 py-2 text-xs text-slate-200 outline-none focus:border-cyan-300/40 disabled:opacity-50">
+          <select value={selectedModel} onchange={(event) => changeModel(event.currentTarget.value)} disabled={!configuredModels.length} class="model-select max-w-64 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">
             {#if !configuredModels.length}<option value="">Auto failover</option>{/if}
             {#each configuredModels as item (item.value)}
               <option value={item.value}>{item.provider} · {item.model}</option>
@@ -714,17 +731,18 @@
     </header>
 
     {#if activeTab === 'chat'}
-      <section class="flex min-h-0 flex-1 flex-col">
-        <div class="flex-1 overflow-y-auto px-6 py-8 max-[760px]:px-4">
-          <div class="mx-auto flex max-w-3xl flex-col gap-7">
+      <section class="chat-workspace flex min-h-0 flex-1 flex-col">
+        <div class="chat-scroll flex-1 overflow-y-auto px-6 py-8 max-[760px]:px-4">
+          <div class="mx-auto flex max-w-4xl flex-col gap-7">
             {#if loadingChat}
               <div class="my-auto flex min-h-[40vh] items-center justify-center text-sm text-slate-500">Loading conversation…</div>
             {:else if messages.length === 0}
-              <div class="my-auto flex min-h-[45vh] flex-col items-center justify-center text-center">
-                <div class="mb-5 grid h-16 w-16 place-items-center rounded-2xl border border-cyan-300/15 bg-cyan-300/5 text-2xl text-cyan-200">✳</div>
-                <h1 class="text-2xl font-semibold tracking-tight">A better way to work with AI.</h1>
-                <p class="mt-3 max-w-md text-sm leading-6 text-slate-500">Configure any provider in Settings. MeshPilot follows the priority order, honors your selected model first, and keeps automatic fallback enabled.</p>
-                <button onclick={() => navigate('/settings')} class="mt-6 rounded-lg border border-cyan-300/20 px-4 py-2.5 text-sm text-cyan-200 transition hover:bg-cyan-300/10">Configure providers</button>
+              <div class="welcome-panel my-auto flex min-h-[45vh] flex-col items-center justify-center text-center">
+                <div class="welcome-mark mb-5 grid h-16 w-16 place-items-center rounded-2xl border border-cyan-300/15 bg-cyan-300/5 text-xl font-black tracking-[0.14em] text-cyan-200">M</div>
+                <p class="mb-3 text-[10px] font-semibold uppercase tracking-[0.24em] text-cyan-200/80">Private by design · your models, your rules</p>
+                <h1 class="text-3xl font-semibold tracking-tight max-[520px]:text-2xl">Your AI workspace, without the noise.</h1>
+                <p class="mt-3 max-w-lg text-sm leading-6 text-slate-500">Connect the providers you trust, keep your conversations on this device, and let MeshPilot route each request with a clear fallback path.</p>
+                <button onclick={() => navigate('/settings')} class="welcome-action mt-7 rounded-lg border border-cyan-300/20 px-4 py-2.5 text-sm text-cyan-200 transition hover:bg-cyan-300/10">Configure providers <span aria-hidden="true">↗</span></button>
               </div>
             {/if}
 
@@ -782,8 +800,8 @@
           </div>
         </div>
 
-        <div class="border-t border-white/5 px-6 pb-6 pt-4 max-[760px]:px-4">
-          <div class="mx-auto max-w-3xl">
+        <div class="composer-dock border-t border-white/5 px-6 pb-5 pt-4 max-[760px]:px-4">
+          <div class="mx-auto max-w-4xl">
             {#if notice && !errorMessage}
               <p class="mb-2 text-xs text-amber-300/90" role="status">{notice}</p>
             {/if}
@@ -796,7 +814,7 @@
                 <button onclick={() => { editingIndex = null; draft = ''; notice = ''; }} class="text-slate-400 hover:text-white">Cancel</button>
               </div>
             {/if}
-            <div class="rounded-2xl border border-white/10 bg-[#111a2e] p-3 shadow-xl shadow-black/10 focus-within:border-cyan-300/30">
+            <div class="composer-panel rounded-2xl border border-white/10 p-3 shadow-xl shadow-black/10 focus-within:border-cyan-300/30">
               <textarea
                 bind:this={composer}
                 bind:value={draft}
@@ -833,9 +851,105 @@
           </div>
         </div>
       </section>
+    {:else if activeTab === 'models'}
+      <section class="model-library-scroll flex-1 overflow-y-auto px-7 py-8 max-[760px]:px-4">
+        <div class="mx-auto max-w-6xl">
+          <header class="library-hero mb-7">
+            <div class="min-w-0">
+              <p class="mb-3 text-[10px] font-bold uppercase tracking-[0.24em] text-cyan-200/75">MeshPilot · Local intelligence</p>
+              <h1 class="text-3xl font-semibold tracking-tight max-[520px]:text-2xl">Find your next model.</h1>
+              <p class="mt-3 max-w-2xl text-sm leading-6 text-slate-500">Search Hugging Face and ModelScope together. Compare quantized GGUF files, verify their published checksums, then install one model locally.</p>
+            </div>
+            <aside class="active-model-card">
+              <span class="active-model-icon">M</span>
+              <div class="min-w-0 flex-1">
+                <p class="text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500">Active local slot</p>
+                <p class="mt-1 truncate text-xs font-medium text-slate-200">{localModel.installed ? installedLocalModel : 'No model installed'}</p>
+                <p class="mt-1 text-[10px] text-slate-600">{localModel.installed ? formatModelSize(localModel.size_bytes) : 'One model at a time · llama.cpp CPU'}</p>
+              </div>
+              <span class="model-live-dot" class:model-live={localModel.installed}></span>
+            </aside>
+          </header>
+
+          <section class="library-search-panel">
+            <form onsubmit={(event) => { event.preventDefault(); searchModels(); }} class="library-search-form">
+              <span class="search-glyph" aria-hidden="true">⌕</span>
+              <input bind:value={modelSearchQuery} maxlength="120" minlength="2" required class="library-search-input" aria-label="Search local GGUF models" placeholder="Search a model, family or task — for example Qwen 3 4B" />
+              <button type="submit" disabled={searchingModels || modelSearchQuery.trim().length < 2} class="settings-button search-submit">{searchingModels ? 'Searching…' : 'Search hubs'} <span aria-hidden="true">↗</span></button>
+            </form>
+            <div class="library-toolbar">
+              <div class="source-filters" role="group" aria-label="Filter model hub">
+                {#each [{ id: 'all', label: 'All hubs' }, { id: 'huggingface', label: 'Hugging Face' }, { id: 'modelscope', label: 'ModelScope' }] as filter (filter.id)}
+                  <button onclick={() => { modelSourceFilter = filter.id; }} class="source-filter" class:source-filter-active={modelSourceFilter === filter.id}>{filter.label}</button>
+                {/each}
+              </div>
+              <p class="text-[11px] text-slate-600">{searchingModels ? 'Querying official hubs in parallel…' : `${visibleModelResults.length} GGUF ${visibleModelResults.length === 1 ? 'file' : 'files'}`}</p>
+            </div>
+          </section>
+
+          {#if modelSearchIssues.length}
+            <div class="hub-notices mt-4" role="status">
+              {#each modelSearchIssues as issue (`${issue.source}:${issue.error}`)}
+                <p><span class="font-semibold">{issue.source}</span> · {issue.error}</p>
+              {/each}
+            </div>
+          {/if}
+
+          {#if visibleModelResults.length}
+            <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {#each visibleModelResults as artifact (artifact.id)}
+                {@const quant = modelQuantization(artifact.filename)}
+                <article class="model-result-card">
+                  <div class="model-cover" class:model-cover-hf={artifact.source === 'huggingface'} class:model-cover-ms={artifact.source === 'modelscope'}>
+                    <div class="cover-orbit cover-orbit-one"></div><div class="cover-orbit cover-orbit-two"></div>
+                    <div class="cover-topline"><span>{artifact.source === 'huggingface' ? 'HF HUB' : 'MODELSCOPE'}</span><span>GGUF</span></div>
+                    <div class="cover-center"><span class="cover-monogram">{artifact.source === 'huggingface' ? 'HF' : 'MS'}</span><span class="cover-quant">{quant}</span></div>
+                    <div class="cover-bottomline"><span>LOCAL MODEL CATALOG</span><span>{formatModelSize(artifact.size_bytes)}</span></div>
+                  </div>
+                  <div class="model-card-body">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="min-w-0">
+                        <h2 class="model-card-title">{artifact.repository_id}</h2>
+                        <p class="mt-1 truncate text-xs text-slate-500" title={artifact.filename}>{artifact.filename}</p>
+                      </div>
+                      <span class="quant-pill">{quant}</span>
+                    </div>
+                    <div class="model-card-metadata">
+                      <span>{formatModelSize(artifact.size_bytes)}</span>
+                      {#if artifact.license}<span>{artifact.license}</span>{/if}
+                      {#if artifact.downloads !== null}<span>{artifact.downloads.toLocaleString()} pulls</span>{/if}
+                    </div>
+                    <p class="model-card-hash">SHA-256 · {artifact.sha256 ? artifact.sha256.slice(0, 16) : 'unavailable — install disabled'}</p>
+                    <button onclick={() => downloadCatalogArtifact(artifact)} disabled={downloadingModel || !artifact.sha256 || !artifact.size_bytes || artifact.size_bytes > 256 * 1024 ** 3} title={!artifact.sha256 ? 'The hub did not publish a SHA-256 checksum' : !artifact.size_bytes || artifact.size_bytes > 256 * 1024 ** 3 ? 'File size metadata is missing or exceeds 256 GiB' : 'Verify, download and activate this model'} class="settings-button model-install-button">{downloadingModel ? 'Downloading & verifying…' : 'Download & use'} <span aria-hidden="true">↗</span></button>
+                  </div>
+                </article>
+              {/each}
+            </div>
+          {:else if modelSearchResults.length}
+            <div class="library-empty-state mt-5"><span class="empty-state-mark">⌕</span><h2>No files from this hub filter</h2><p>Choose another source or switch back to All hubs.</p></div>
+          {:else}
+            <div class="library-empty-state mt-5"><span class="empty-state-mark">M</span><h2>{modelSearchQuery ? 'No GGUF files found' : 'Your model shelf is ready'}</h2><p>{modelSearchQuery ? 'Try a broader model family name. MeshPilot checks both hubs independently.' : 'Search once to compare matching GGUF variants from both model hubs.'}</p><div class="quick-searches"><button onclick={() => { modelSearchQuery = 'Qwen'; searchModels(); }}>Qwen</button><button onclick={() => { modelSearchQuery = 'Llama'; searchModels(); }}>Llama</button><button onclick={() => { modelSearchQuery = 'Gemma'; searchModels(); }}>Gemma</button><button onclick={() => { modelSearchQuery = 'DeepSeek'; searchModels(); }}>DeepSeek</button></div></div>
+          {/if}
+
+          {#if downloadingModel}
+            <div class="transfer-panel mt-5" role="status"><div class="flex items-center justify-between gap-3"><span class="text-xs font-semibold text-slate-200">Downloading · verifying · activating</span><span class="text-xs text-cyan-200">{downloadProgress?.percent ?? '…'}%</span></div><div class="transfer-track mt-3"><span style={`width:${downloadProgress?.percent ?? 0}%`}></span></div><p class="mt-2 text-[10px] text-slate-500">{formatModelSize(downloadProgress?.downloaded_bytes || 0)} / {formatModelSize(downloadProgress?.total_bytes)}</p></div>
+          {/if}
+
+          <section class="model-library-footer mt-6">
+            <div class="min-w-0"><p class="text-xs font-semibold text-slate-200">Have a GGUF already?</p><p class="mt-1 text-[11px] leading-5 text-slate-500">Upload a file or use the pinned Qwen fallback. Installing a catalog model safely replaces the one active local slot.</p></div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick={downloadModel} disabled={downloadingModel || localModel.installed} class="clear-button">{localModel.installed ? 'Pinned fallback ready' : 'Get pinned Qwen3'}</button>
+              <label class="clear-button cursor-pointer">Upload GGUF<input type="file" accept=".gguf,application/octet-stream" onchange={uploadModel} disabled={downloadingModel || localModel.installed} class="sr-only" /></label>
+              <button onclick={() => navigate('/settings')} class="clear-button">Provider settings</button>
+            </div>
+          </section>
+
+          <p class="library-safety-note mt-4">Nothing downloads until you click. MeshPilot pins a hub revision, restricts transfers to official hub domains, and checks the published SHA-256, size and GGUF header. It does not extract archives or run downloaded code. No checksum or format check can prove that a publisher or model is harmless.</p>
+        </div>
+      </section>
     {:else}
-      <section class="flex-1 overflow-y-auto px-6 py-8 max-[760px]:px-4">
-        <div class="mx-auto max-w-3xl">
+      <section class="settings-scroll flex-1 overflow-y-auto px-6 py-8 max-[760px]:px-4">
+        <div class="mx-auto max-w-4xl">
           <div class="mb-8">
             <h1 class="text-2xl font-semibold tracking-tight">Provider settings</h1>
             <p class="mt-2 text-sm leading-6 text-slate-500">API keys are stored only in your operating system keyring. MeshPilot never writes them to SQLite or returns key values to the browser.</p>
@@ -1027,45 +1141,191 @@
 </div>
 
 <style>
-  .nav-item { display: flex; width: 100%; align-items: center; gap: 12px; border-radius: 10px; padding: 10px 12px; color: #94a3b8; font-size: 13px; text-align: left; transition: 150ms ease; }
-  .nav-item:hover { background: rgb(255 255 255 / 4%); color: #e2e8f0; }
-  .nav-item.nav-active { background: rgb(103 232 249 / 8%); color: #a5f3fc; }
-  .chat-selected { background: rgb(255 255 255 / 5%); }
-  .message-bubble { border-radius: 16px; padding: 13px 16px; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-  .user-bubble { background: #17243a; color: #e2e8f0; border-top-right-radius: 5px; }
-  .assistant-bubble { background: transparent; color: #dbe3ef; padding-left: 0; }
-  .settings-card { border: 1px solid rgb(255 255 255 / 7%); border-radius: 14px; background: rgb(255 255 255 / 2%); padding: 20px; }
-  .status-pill { border-radius: 999px; background: rgb(148 163 184 / 10%); padding: 5px 9px; color: #94a3b8; font-size: 10px; }
-  .status-pill.status-ready { background: rgb(52 211 153 / 10%); color: #6ee7b7; }
-  .key-input { min-width: 0; flex: 1; border: 1px solid rgb(255 255 255 / 9%); border-radius: 9px; background: #0c1424; padding: 10px 12px; color: #e2e8f0; font-size: 12px; outline: none; }
-  .key-input:focus { border-color: rgb(103 232 249 / 45%); }
-  .key-input::placeholder { color: #64748b; }
-  .settings-button { border-radius: 9px; background: #67e8f9; padding: 10px 14px; color: #0f172a; font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .settings-button:hover { background: #a5f3fc; }
-  .settings-button:disabled { cursor: not-allowed; opacity: .45; }
-  .clear-button { border: 1px solid rgb(255 255 255 / 9%); border-radius: 9px; padding: 10px 12px; color: #cbd5e1; font-size: 12px; }
-  .clear-button:hover { border-color: rgb(251 113 133 / 35%); color: #fda4af; }
-  .typing-dot { width: 6px; height: 6px; border-radius: 50%; background: #67e8f9; animation: pulse 1s infinite ease-in-out; }
+  .app-shell {
+    position: relative;
+    min-height: 100dvh;
+    overflow: hidden;
+    isolation: isolate;
+    background:
+      radial-gradient(ellipse at 84% -15%, rgb(137 181 80 / 9%), transparent 42%),
+      linear-gradient(135deg, #080a08 0%, #0a0d0a 54%, #090b09 100%);
+  }
+  .app-shell::before {
+    position: fixed;
+    z-index: 0;
+    inset: 0;
+    background-image: linear-gradient(rgb(195 221 163 / 2.2%) 1px, transparent 1px), linear-gradient(90deg, rgb(195 221 163 / 2.2%) 1px, transparent 1px);
+    background-size: 42px 42px;
+    content: "";
+    mask-image: linear-gradient(to bottom, black, transparent 72%);
+    pointer-events: none;
+  }
+  .app-sidebar {
+    position: relative;
+    z-index: 2;
+    width: 252px;
+    border-color: var(--mp-line);
+    background: linear-gradient(180deg, rgb(14 18 14 / 98%), rgb(10 13 10 / 98%));
+    box-shadow: 12px 0 40px rgb(0 0 0 / 16%);
+  }
+  .app-main { position: relative; z-index: 1; min-height: 100dvh; }
+  .app-topbar {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    min-height: 70px;
+    border-color: var(--mp-line);
+    background: rgb(9 12 9 / 86%);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+  .app-topbar::after {
+    position: absolute;
+    right: 28px;
+    bottom: -1px;
+    left: 28px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgb(184 238 89 / 24%), transparent);
+    content: "";
+    pointer-events: none;
+  }
+  .brand-mark { border-radius: 13px !important; background: linear-gradient(145deg, rgb(184 238 89 / 15%), rgb(184 238 89 / 4%)) !important; box-shadow: inset 0 1px rgb(255 255 255 / 7%), 0 8px 24px rgb(0 0 0 / 24%); }
+  .brand-orb { box-shadow: 0 0 20px rgb(184 238 89 / 70%) !important; }
+  .nav-item { display: flex; width: 100%; align-items: center; gap: 12px; border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; color: #929b8b; font-size: 13px; text-align: left; transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 150ms ease; }
+  .nav-item:hover { border-color: rgb(196 226 159 / 8%); background: rgb(255 255 255 / 3%); color: #edf2e8; }
+  .nav-item.nav-active { border-color: rgb(184 238 89 / 12%); background: linear-gradient(90deg, rgb(184 238 89 / 11%), rgb(184 238 89 / 4%)); color: var(--mp-accent-soft); box-shadow: inset 2px 0 var(--mp-accent); }
+  .chat-selected { background: rgb(184 238 89 / 5%); }
+  .chat-workspace { min-height: 0; }
+  .chat-scroll, .settings-scroll { overscroll-behavior: contain; scroll-behavior: smooth; }
+  .composer-dock { border-color: var(--mp-line); background: linear-gradient(180deg, transparent, rgb(8 10 8 / 68%)); }
+  .composer-panel { border-color: var(--mp-line-strong); background: linear-gradient(145deg, rgb(19 25 19 / 96%), rgb(14 18 14 / 96%)); box-shadow: 0 20px 70px rgb(0 0 0 / 28%), inset 0 1px rgb(255 255 255 / 3%); transition: border-color 160ms ease, box-shadow 160ms ease; }
+  .composer-panel:focus-within { border-color: rgb(184 238 89 / 42%) !important; box-shadow: 0 0 0 3px rgb(184 238 89 / 5%), 0 20px 70px rgb(0 0 0 / 32%); }
+  .model-select { max-width: min(18rem, 48vw); min-height: 40px; border-color: var(--mp-line-strong) !important; border-radius: 10px; background-color: #121712; box-shadow: inset 0 1px rgb(255 255 255 / 3%); }
+  .model-select:hover { border-color: rgb(184 238 89 / 32%) !important; }
+  .welcome-panel { position: relative; padding: 48px 24px; }
+  .welcome-mark { border-radius: 20px !important; background: radial-gradient(circle at 30% 25%, rgb(184 238 89 / 18%), rgb(184 238 89 / 4%)) !important; box-shadow: 0 0 70px rgb(184 238 89 / 8%), inset 0 1px rgb(255 255 255 / 8%); }
+  .welcome-action { border-color: rgb(184 238 89 / 24%) !important; background: rgb(184 238 89 / 4%); }
+  .welcome-action:hover { background: rgb(184 238 89 / 10%) !important; }
+  .message-bubble { border: 1px solid transparent; border-radius: 16px; padding: 13px 16px; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+  .user-bubble { border-color: rgb(184 238 89 / 10%); border-top-right-radius: 5px; background: linear-gradient(145deg, rgb(184 238 89 / 9%), rgb(184 238 89 / 4%)); color: #edf2e8; }
+  .assistant-bubble { border-left: 2px solid rgb(184 238 89 / 30%); border-radius: 0 14px 14px 0; background: linear-gradient(90deg, rgb(184 238 89 / 3%), transparent 75%); color: #dbe3d2; padding-left: 16px; }
+  .settings-card { border: 1px solid var(--mp-line); border-radius: 16px; background: linear-gradient(145deg, rgb(19 24 19 / 88%), rgb(14 18 14 / 90%)); padding: 20px; box-shadow: inset 0 1px rgb(255 255 255 / 2%), 0 16px 42px rgb(0 0 0 / 10%); }
+  .settings-card h2 { letter-spacing: -.01em; }
+  .status-pill { border: 1px solid rgb(196 226 159 / 9%); border-radius: 999px; background: rgb(148 163 126 / 8%); padding: 5px 9px; color: #a4ad9b; font-size: 10px; font-weight: 600; letter-spacing: .02em; }
+  .status-pill.status-ready { border-color: rgb(184 238 89 / 16%); background: rgb(184 238 89 / 9%); color: var(--mp-accent-soft); }
+  .key-input { min-width: 0; flex: 1; border: 1px solid var(--mp-line-strong); border-radius: 10px; background: #0b0f0b; padding: 11px 13px; color: var(--mp-text); font-size: 12px; outline: none; transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease; }
+  .key-input:hover { border-color: rgb(196 226 159 / 24%); }
+  .key-input:focus { border-color: rgb(184 238 89 / 54%); background: #0d120d; box-shadow: 0 0 0 3px rgb(184 238 89 / 6%); }
+  .key-input::placeholder { color: #65705f; }
+  .settings-button { border: 1px solid rgb(184 238 89 / 28%); border-radius: 10px; background: linear-gradient(135deg, #c4f26c, #a7df4a); padding: 10px 14px; color: #11170a; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 1px rgb(255 255 255 / 34%), 0 6px 18px rgb(125 171 51 / 12%); transition: filter 140ms ease, transform 140ms ease, box-shadow 140ms ease; }
+  .settings-button:hover { filter: brightness(1.08); box-shadow: inset 0 1px rgb(255 255 255 / 42%), 0 8px 22px rgb(125 171 51 / 22%); transform: translateY(-1px); }
+  .settings-button:active { filter: brightness(.96); transform: translateY(0); }
+  .settings-button:disabled { cursor: not-allowed; filter: grayscale(.55); opacity: .45; transform: none; box-shadow: none; }
+  .clear-button { border: 1px solid var(--mp-line-strong); border-radius: 10px; background: rgb(255 255 255 / 2%); padding: 10px 12px; color: #c0c8b9; font-size: 12px; transition: border-color 140ms ease, background 140ms ease, color 140ms ease; }
+  .clear-button:hover { border-color: rgb(184 238 89 / 28%); background: rgb(184 238 89 / 5%); color: var(--mp-accent-soft); }
+  button { -webkit-tap-highlight-color: transparent; }
+  button:disabled { cursor: not-allowed; }
+  .typing-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mp-accent); animation: pulse 1s infinite ease-in-out; }
   .delay-1 { animation-delay: .15s; }
   .delay-2 { animation-delay: .3s; }
   @keyframes pulse { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
   :global(.markdown-content p) { margin: 0 0 .75rem; }
   :global(.markdown-content p:last-child) { margin-bottom: 0; }
-  :global(.markdown-content a) { color: #67e8f9; text-decoration: underline; text-underline-offset: 3px; }
+  :global(.markdown-content a) { color: var(--mp-accent-soft); text-decoration: underline; text-underline-offset: 3px; }
   :global(.markdown-content ul), :global(.markdown-content ol) { margin: .5rem 0 .75rem 1.25rem; }
   :global(.markdown-content ul) { list-style: disc; }
   :global(.markdown-content ol) { list-style: decimal; }
-  :global(.markdown-content blockquote) { margin: .75rem 0; border-left: 2px solid #475569; padding-left: 1rem; color: #94a3b8; }
+  :global(.markdown-content blockquote) { margin: .75rem 0; border-left: 2px solid #59634f; padding-left: 1rem; color: var(--mp-muted); }
   :global(.code-block) { position: relative; margin: .75rem 0; }
-  :global(.code-block pre) { overflow-x: auto; margin: 0; border: 1px solid rgb(255 255 255 / 7%); border-radius: 10px; background: #080d17; padding: 38px 14px 14px; font-size: 12px; line-height: 1.6; }
-  :global(.copy-code-button) { position: absolute; top: 8px; right: 8px; z-index: 1; border: 1px solid rgb(255 255 255 / 10%); border-radius: 6px; background: #111a2e; padding: 3px 8px; color: #94a3b8; font-size: 10px; cursor: pointer; }
-  :global(.copy-code-button:hover) { border-color: rgb(103 232 249 / 30%); color: #a5f3fc; }
-  :global(.markdown-content code:not(.hljs)) { border-radius: 4px; background: rgb(148 163 184 / 12%); padding: 2px 5px; font-size: .9em; }
-  :global(.markdown-content h1), :global(.markdown-content h2), :global(.markdown-content h3) { margin: .8rem 0 .5rem; font-weight: 600; color: #f1f5f9; }
+  :global(.code-block pre) { overflow-x: auto; margin: 0; border: 1px solid var(--mp-line); border-radius: 10px; background: #080b08; padding: 38px 14px 14px; font-size: 12px; line-height: 1.6; }
+  :global(.copy-code-button) { position: absolute; top: 8px; right: 8px; z-index: 1; border: 1px solid var(--mp-line-strong); border-radius: 7px; background: #151b14; padding: 4px 9px; color: #a6b09d; font-size: 10px; cursor: pointer; }
+  :global(.copy-code-button:hover) { border-color: rgb(184 238 89 / 30%); color: var(--mp-accent-soft); }
+  :global(.markdown-content code:not(.hljs)) { border-radius: 4px; background: rgb(148 163 126 / 12%); padding: 2px 5px; font-size: .9em; }
+  :global(.markdown-content h1), :global(.markdown-content h2), :global(.markdown-content h3) { margin: .8rem 0 .5rem; font-weight: 650; color: #f1f5eb; }
   :global(.markdown-content h1) { font-size: 1.4rem; }
   :global(.markdown-content h2) { font-size: 1.2rem; }
   :global(.markdown-content h3) { font-size: 1.05rem; }
   :global(.markdown-content table) { width: 100%; border-collapse: collapse; margin: .75rem 0; }
-  :global(.markdown-content th), :global(.markdown-content td) { border: 1px solid rgb(255 255 255 / 10%); padding: 6px 9px; text-align: left; }
-  @media (max-width: 520px) { .settings-card { padding: 15px; } }
+  :global(.markdown-content th), :global(.markdown-content td) { border: 1px solid var(--mp-line); padding: 7px 10px; text-align: left; }
+  .model-library-scroll { overscroll-behavior: contain; scroll-behavior: smooth; }
+  .library-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+  .active-model-card { display: flex; width: min(320px, 38%); min-width: 235px; align-items: center; gap: 12px; border: 1px solid var(--mp-line-strong); border-radius: 13px; background: linear-gradient(145deg, rgb(20 26 19 / 94%), rgb(13 17 13 / 94%)); padding: 13px 14px; box-shadow: inset 0 1px rgb(255 255 255 / 3%), 0 12px 30px rgb(0 0 0 / 16%); }
+  .active-model-icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 1px solid rgb(184 238 89 / 16%); border-radius: 10px; background: rgb(184 238 89 / 8%); color: var(--mp-accent-soft); font-size: 13px; font-weight: 800; }
+  .model-live-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #59634f; }
+  .model-live-dot.model-live { background: var(--mp-accent); box-shadow: 0 0 12px rgb(184 238 89 / 65%); }
+  .library-search-panel { overflow: hidden; border: 1px solid var(--mp-line-strong); border-radius: 15px; background: linear-gradient(145deg, rgb(18 23 18 / 97%), rgb(13 17 13 / 97%)); box-shadow: 0 16px 48px rgb(0 0 0 / 16%), inset 0 1px rgb(255 255 255 / 3%); }
+  .library-search-form { display: flex; min-height: 68px; align-items: center; gap: 12px; padding: 12px 14px 12px 18px; }
+  .search-glyph { color: var(--mp-accent-soft); font-size: 26px; line-height: 1; transform: rotate(-20deg); }
+  .library-search-input { width: 100%; min-width: 0; flex: 1; border: 0; background: transparent; color: var(--mp-text); font-size: 14px; outline: none; }
+  .library-search-input::placeholder { color: #727c6d; }
+  .library-search-input:focus-visible { outline: none; }
+  .search-submit { padding-right: 17px; padding-left: 17px; }
+  .library-toolbar { display: flex; min-height: 49px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--mp-line); padding: 7px 14px; }
+  .source-filters { display: flex; flex-wrap: wrap; gap: 5px; }
+  .source-filter { border: 1px solid transparent; border-radius: 7px; padding: 6px 9px; color: #899283; font-size: 10px; transition: 140ms ease; }
+  .source-filter:hover { border-color: var(--mp-line); color: #d1dac7; }
+  .source-filter-active { border-color: rgb(184 238 89 / 16%); background: rgb(184 238 89 / 7%); color: var(--mp-accent-soft); }
+  .hub-notices { display: grid; gap: 5px; border: 1px solid rgb(235 179 84 / 14%); border-radius: 10px; background: rgb(235 179 84 / 4%); padding: 10px 12px; color: #c5ac7b; font-size: 10px; }
+  .model-result-card { overflow: hidden; border: 1px solid var(--mp-line); border-radius: 14px; background: linear-gradient(180deg, rgb(18 23 18 / 96%), rgb(13 17 13 / 98%)); box-shadow: 0 14px 38px rgb(0 0 0 / 16%), inset 0 1px rgb(255 255 255 / 3%); transition: transform 170ms ease, border-color 170ms ease, box-shadow 170ms ease; }
+  .model-result-card:hover { transform: translateY(-3px); border-color: rgb(184 238 89 / 28%); box-shadow: 0 18px 48px rgb(0 0 0 / 28%), 0 0 0 1px rgb(184 238 89 / 5%); }
+  .model-cover { position: relative; display: flex; height: 142px; flex-direction: column; justify-content: space-between; overflow: hidden; isolation: isolate; border-bottom: 1px solid var(--mp-line); background: radial-gradient(ellipse at 76% 40%, rgb(132 168 72 / 25%), transparent 52%), linear-gradient(132deg, #222b1d, #111710 57%, #0c100c); padding: 13px 15px 11px; }
+  .model-cover::before { position: absolute; z-index: -2; inset: 0; background-image: linear-gradient(rgb(222 238 195 / 6%) 1px, transparent 1px), linear-gradient(90deg, rgb(222 238 195 / 6%) 1px, transparent 1px); background-size: 24px 24px; content: ""; mask-image: radial-gradient(ellipse at 73% 48%, black, transparent 76%); }
+  .model-cover::after { position: absolute; z-index: -1; right: -50px; bottom: -110px; width: 245px; height: 245px; border: 1px solid rgb(197 236 144 / 17%); border-radius: 50%; box-shadow: 0 0 0 22px rgb(197 236 144 / 3%), 0 0 0 47px rgb(197 236 144 / 3%), 0 0 0 73px rgb(197 236 144 / 2%); content: ""; }
+  .model-cover-hf { background-color: #161c15; }
+  .model-cover-ms { background-image: radial-gradient(ellipse at 74% 35%, rgb(110 202 169 / 19%), transparent 50%), linear-gradient(132deg, #1a2924, #111813 57%, #0c100c); }
+  .cover-topline, .cover-bottomline { display: flex; justify-content: space-between; gap: 10px; color: #84917c; font-size: 8px; font-weight: 700; letter-spacing: .13em; }
+  .cover-center { display: flex; align-items: center; gap: 11px; }
+  .cover-monogram { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgb(204 239 157 / 27%); border-radius: 12px; background: rgb(184 238 89 / 9%); color: #d2f69d; font-size: 14px; font-weight: 800; letter-spacing: -.04em; box-shadow: 0 0 24px rgb(184 238 89 / 8%), inset 0 1px rgb(255 255 255 / 7%); }
+  .cover-quant { color: rgb(231 240 220 / 82%); font-size: 11px; font-weight: 700; letter-spacing: .09em; }
+  .cover-bottomline { color: #6d7864; font-size: 7px; }
+  .model-card-body { padding: 14px; }
+  .model-card-title { overflow: hidden; color: #e6ebdf; font-size: 12px; font-weight: 650; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+  .quant-pill { flex: 0 0 auto; border: 1px solid rgb(184 238 89 / 14%); border-radius: 6px; background: rgb(184 238 89 / 6%); padding: 4px 6px; color: #bedf8e; font-size: 8px; font-weight: 700; letter-spacing: .05em; }
+  .model-card-metadata { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
+  .model-card-metadata span { border: 1px solid var(--mp-line); border-radius: 5px; padding: 4px 6px; color: #929b89; font-size: 9px; }
+  .model-card-hash { overflow: hidden; margin-top: 12px; color: #66705f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+  .model-install-button { display: flex; width: 100%; align-items: center; justify-content: space-between; margin-top: 13px; padding: 9px 11px; }
+  .model-install-button:disabled { filter: grayscale(.7); }
+  .library-empty-state { display: flex; min-height: 250px; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed var(--mp-line-strong); border-radius: 14px; background: radial-gradient(ellipse at 50% 50%, rgb(184 238 89 / 4%), transparent 55%); padding: 28px 20px; text-align: center; }
+  .empty-state-mark { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid rgb(184 238 89 / 16%); border-radius: 13px; background: rgb(184 238 89 / 6%); color: var(--mp-accent-soft); font-size: 17px; font-weight: 750; }
+  .library-empty-state h2 { margin-top: 14px; color: #e0e7d8; font-size: 13px; font-weight: 650; }
+  .library-empty-state p { margin-top: 6px; color: #7c8674; font-size: 11px; }
+  .quick-searches { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 16px; }
+  .quick-searches button { border: 1px solid var(--mp-line-strong); border-radius: 7px; padding: 6px 10px; color: #a4ad99; font-size: 10px; transition: 140ms ease; }
+  .quick-searches button:hover { border-color: rgb(184 238 89 / 24%); background: rgb(184 238 89 / 5%); color: var(--mp-accent-soft); }
+  .transfer-panel { border: 1px solid rgb(184 238 89 / 19%); border-radius: 12px; background: rgb(184 238 89 / 4%); padding: 13px 15px; }
+  .transfer-track { height: 4px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / 7%); }
+  .transfer-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #92c744, #d5f890); box-shadow: 0 0 12px rgb(184 238 89 / 45%); transition: width 250ms ease; }
+  .model-library-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; border: 1px solid var(--mp-line); border-radius: 12px; background: rgb(255 255 255 / 1.5%); padding: 14px 15px; }
+  .model-library-footer .clear-button { padding: 8px 10px; font-size: 10px; }
+  .library-safety-note { color: #687263; font-size: 9px; line-height: 1.6; }
+  @media (max-width: 760px) {
+    .app-sidebar { width: 76px; }
+    .app-topbar { min-height: 64px; }
+    .app-topbar::after { right: 16px; left: 16px; }
+    .composer-dock { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  }
+  @media (max-width: 760px) {
+    .library-hero { align-items: flex-start; flex-direction: column; gap: 16px; }
+    .active-model-card { width: min(100%, 390px); }
+    .model-library-scroll { padding-top: 24px; }
+    .model-library-footer { align-items: flex-start; flex-direction: column; }
+  }
+  @media (max-width: 520px) {
+    .app-sidebar { width: 60px; padding-right: 8px; padding-left: 8px; }
+    .app-topbar { gap: 10px; padding-right: 12px; padding-left: 12px; }
+    .model-select { max-width: 56vw; min-height: 38px; font-size: 11px; }
+    .welcome-panel { min-height: 54vh; padding-right: 10px; padding-left: 10px; }
+    .settings-card { padding: 15px; }
+    .composer-dock { padding-right: 12px; padding-left: 12px; }
+    .composer-panel { padding: 10px; }
+    .library-search-form { min-height: 60px; gap: 8px; padding: 10px; }
+    .search-glyph { font-size: 22px; }
+    .library-search-input { font-size: 12px; }
+    .search-submit { padding: 9px 10px; font-size: 10px; }
+    .library-toolbar { align-items: flex-start; flex-direction: column; padding: 9px 10px; }
+    .source-filters { gap: 2px; }
+    .source-filter { padding: 6px 7px; font-size: 9px; }
+    .model-cover { height: 128px; }
+    .model-library-footer > div:last-child { width: 100%; }
+  }
 </style>

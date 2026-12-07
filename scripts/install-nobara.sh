@@ -65,9 +65,16 @@ if [[ -e "$INSTALL_DIR" ]]; then
     die "Existing checkout has local changes. Keep them safe, or set MESHPILOT_INSTALL_DIR to a new path."
   fi
   say "Updating existing MeshPilot checkout at $INSTALL_DIR"
+  previous_head=$(git -C "$INSTALL_DIR" rev-parse HEAD)
   git -C "$INSTALL_DIR" fetch --deepen=100 origin "$INSTALL_REF"
   git -C "$INSTALL_DIR" merge --ff-only FETCH_HEAD \
     || die "Could not update safely; check out the install ref or set MESHPILOT_INSTALL_DIR to a new path."
+  updated_head=$(git -C "$INSTALL_DIR" rev-parse HEAD)
+  if [[ "$previous_head" != "$updated_head" ]] \
+    && ! git -C "$INSTALL_DIR" diff --quiet "$previous_head" "$updated_head" -- scripts/install-nobara.sh; then
+    say "The installer was updated; restarting with the new version."
+    exec bash "$INSTALL_DIR/scripts/install-nobara.sh"
+  fi
 else
   mkdir -p "$(dirname "$INSTALL_DIR")"
   say "Cloning ref '$INSTALL_REF' to $INSTALL_DIR"
@@ -118,6 +125,55 @@ Categories=Utility;Network;
 StartupNotify=true
 EOF
 chmod 0644 "$APPLICATION_DIR/meshpilot.desktop"
+
+# A running desktop instance keeps its previous frontend loaded in WebKit and
+# closing its window only hides it to the tray. Restart it so the fresh build
+# is actually shown after this installer completes.
+mapfile -t running_desktop_pids < <(
+  python3 - "$INSTALL_DIR" <<'PY'
+import os
+import sys
+from pathlib import Path
+
+install_dir = Path(sys.argv[1]).resolve()
+launcher = (install_dir / ".venv" / "bin" / "meshpilot").resolve()
+for process in Path("/proc").iterdir():
+    if not process.name.isdigit():
+        continue
+    try:
+        arguments = [arg.decode(errors="replace") for arg in (process / "cmdline").read_bytes().split(b"\0") if arg]
+    except (OSError, PermissionError):
+        continue
+    if "--desktop" not in arguments:
+        continue
+    if any(arg == str(launcher) or (arg.startswith("/") and Path(arg).resolve() == launcher) for arg in arguments):
+        print(process.name)
+PY
+)
+
+if ((${#running_desktop_pids[@]})); then
+  say "Restarting the open MeshPilot desktop so it loads the updated interface."
+  for pid in "${running_desktop_pids[@]}"; do
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  remaining=1
+  for _ in {1..10}; do
+    remaining=0
+    for pid in "${running_desktop_pids[@]}"; do
+      if kill -0 "$pid" 2>/dev/null; then remaining=1; fi
+    done
+    ((remaining == 0)) && break
+    sleep 1
+  done
+  if ((remaining)); then
+    say "The old desktop process did not exit. Choose Quit from its system-tray menu, then run this installer again."
+  else
+    STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/meshpilot"
+    mkdir -p "$STATE_DIR"
+    nohup "$INSTALL_DIR/.venv/bin/meshpilot" --desktop >"$STATE_DIR/desktop.log" 2>&1 </dev/null &
+    say "Started the updated desktop app in the background (log: $STATE_DIR/desktop.log)."
+  fi
+fi
 
 say "Installation and production build complete."
 printf '\nNext steps:\n'

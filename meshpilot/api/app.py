@@ -18,6 +18,11 @@ from meshpilot.llm.runtime import DEFAULT_ARENA_BASE_URL, get_provider_setting
 from meshpilot.local.model import local_model_provider
 
 UI_DIST = Path(__file__).resolve().parents[2] / "ui" / "dist"
+FRONTEND_DOCUMENT_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
 
 
 @asynccontextmanager
@@ -68,11 +73,12 @@ if UI_DIST.is_dir():
         except ValueError as exc:
             raise HTTPException(status_code=404, detail="File not found") from exc
         if candidate.is_file():
-            return FileResponse(candidate)
+            headers = FRONTEND_DOCUMENT_HEADERS if candidate.name == "index.html" else None
+            return FileResponse(candidate, headers=headers)
         index = root / "index.html"
         if not index.is_file():
             raise HTTPException(status_code=404, detail="Frontend build is incomplete")
-        return FileResponse(index)
+        return FileResponse(index, headers=FRONTEND_DOCUMENT_HEADERS)
 else:
     @app.get("/{frontend_path:path}", response_class=HTMLResponse, include_in_schema=False)
     async def frontend_not_built(frontend_path: str) -> HTMLResponse:

@@ -179,10 +179,11 @@ def test_stop_route_sets_stream_cancellation_event(client: TestClient) -> None:
     chat_route.active_streams.pop("stop-me", None)
 
 
-def test_chat_deep_link_serves_spa_index(client: TestClient) -> None:
+def test_chat_deep_link_serves_spa_index_without_caching_html(client: TestClient) -> None:
     response = client.get("/chat/new")
     assert response.status_code == 200
     assert "MeshPilot" in response.text
+    assert response.headers["cache-control"] == "no-store, no-cache, must-revalidate, max-age=0"
 
 
 def test_context_window_keeps_system_and_latest_user() -> None:

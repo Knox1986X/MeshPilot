@@ -14,6 +14,7 @@ fn fixture(os_release: &str) -> tempfile::TempDir {
     std::fs::create_dir_all(&etc).unwrap();
     std::fs::write(etc.join("os-release"), os_release).unwrap();
     std::fs::create_dir_all(dir.path().join("proc/sys/vm")).unwrap();
+    std::fs::create_dir_all(dir.path().join("proc/sys/kernel")).unwrap();
     std::fs::write(dir.path().join("proc/sys/vm/swappiness"), "60\n").unwrap();
     std::fs::write(dir.path().join("proc/sys/kernel/osrelease"), "6.11.0-test\n").unwrap();
     std::fs::write(dir.path().join("etc/hostname"), "testbox\n").unwrap();

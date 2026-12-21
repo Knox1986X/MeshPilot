@@ -46,7 +46,7 @@ pub async fn run_benchmark(
             if let Some(latest) = BenchmarkReport::latest(&ctx.paths, kind) {
                 report.measurements = latest.measurements.clone();
             }
-            report.machine(ctx.hardware.cpu.model.clone());
+            report = report.machine(ctx.hardware.cpu.model.clone());
             let comparison = previous
                 .as_ref()
                 .map(|previous| report.compare(previous))

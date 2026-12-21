@@ -40,6 +40,9 @@ pub fn starship_config() -> ConfigFileModule {
             "A Starship prompt with a cyan accent that matches the TuxForge theme.",
             Category::Software,
             RiskLevel::Low,
+        )
+        .explain(
+            "Starship is a standalone binary and the config is a managed preset; an existing starship.toml is backed up before it is replaced.",
         ),
         STARSHIP_DEFAULT,
         starship,

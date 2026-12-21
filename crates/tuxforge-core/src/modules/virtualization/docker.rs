@@ -13,6 +13,9 @@ pub fn packages() -> PackageSetModule {
             "Docker Engine with Compose.",
             Category::Virtualization,
             RiskLevel::Low,
+        )
+        .explain(
+            "Docker Engine and Compose come from the distribution repository. The daemon config only caps log growth at 10 MB times three unless you already set a data-root.",
         ),
         &["docker", "docker_compose"],
     )

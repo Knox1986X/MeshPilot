@@ -43,6 +43,9 @@ pub fn env() -> ConfigFileModule {
              environment.d.",
             Category::Gaming,
             RiskLevel::Low,
+        )
+        .explain(
+            "environment.d variables are read at the next login and live in a single managed file, so removing it undoes the change without touching running sessions.",
         ),
         ENV_CONF,
         render_env,

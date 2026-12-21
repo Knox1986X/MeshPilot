@@ -150,7 +150,9 @@ mod tests {
         assert!(distro.has_systemd() || !distro.has_systemd());
 
         let hardware = HardwareSummary::from(&ctx.hardware);
-        assert!(hardware.ram_gib > 0.0);
+        // A fixture root has no /proc/meminfo, so compare against the source of
+        // truth rather than assuming the host has RAM to report.
+        assert!((hardware.ram_gib - ctx.hardware.ram_gib()).abs() < 0.05);
         assert!(!hardware.cpu_model.is_empty());
         assert_eq!(hardware.pci_devices, ctx.hardware.pci.len());
     }

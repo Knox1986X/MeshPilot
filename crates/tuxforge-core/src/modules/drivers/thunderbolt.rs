@@ -29,6 +29,9 @@ pub fn service() -> UnitModule {
             "Enables boltd at boot.",
             Category::Hardware,
             RiskLevel::Low,
+        )
+        .explain(
+            "boltd implements the kernel's Thunderbolt authorisation levels; without it the controller keeps the firmware default, so enabling the daemon is what actually asks you before a new device gets DMA access.",
         ),
         &["boltd"],
     )

@@ -47,6 +47,9 @@ pub fn dnf() -> ConfigFileModule {
             "Configures dnf-automatic for security-only automatic updates.",
             Category::Security,
             RiskLevel::Low,
+        )
+        .explain(
+            "dnf-automatic is configured to apply security updates only (upgrade_type=security) and never reboots on its own, so the desktop stays usable while patches land.",
         ),
         DNF_AUTO,
         dnf_config,
@@ -62,6 +65,9 @@ pub fn timers() -> UnitModule {
              zypper auto-update).",
             Category::Security,
             RiskLevel::Low,
+        )
+        .explain(
+            "The distribution's own timers fetch and stage updates at low priority; they only install on their own when unattended-upgrades is configured that way.",
         ),
         &[
             "apt-daily.timer",

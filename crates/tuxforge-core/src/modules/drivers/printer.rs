@@ -28,6 +28,9 @@ pub fn service() -> UnitModule {
             "Enables cups and avahi-daemon at boot.",
             Category::Hardware,
             RiskLevel::Low,
+        )
+        .explain(
+            "cups is the print spooler and avahi-daemon is what makes a network printer discoverable after a restart. Both ship with the distro and can be disabled again with tuxforge rollback.",
         ),
         &["cups", "avahi-daemon"],
     )

@@ -30,6 +30,9 @@ pub fn firewall_hint() -> UnitModule {
             "Ensures avahi-daemon is running so devices can be discovered.",
             Category::Integrations,
             RiskLevel::Low,
+        )
+        .explain(
+            "KDE Connect finds phones over mDNS, which only answers while avahi-daemon is running. No extra firewall port is opened beyond the mDNS one.",
         ),
         &["avahi-daemon"],
     )

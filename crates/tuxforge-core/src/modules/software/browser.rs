@@ -13,6 +13,9 @@ pub fn packages() -> PackageSetModule {
             "Installs Firefox (the distribution build).",
             Category::Software,
             RiskLevel::Low,
+        )
+        .explain(
+            "Firefox is the distribution build; the enterprise policies file only turns off telemetry, studies, Pocket and feedback prompts, and is read when the browser starts.",
         ),
         &["firefox"],
     )

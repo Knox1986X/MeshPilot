@@ -48,6 +48,9 @@ pub fn profile_module() -> ConfigFileModule {
             "A firejail profile for browsers: private /dev, no D-Bus, no new privileges.",
             Category::Security,
             RiskLevel::Low,
+        )
+        .explain(
+            "The firejail profile is a managed file used by the browsers it lists: private /dev, no session D-Bus, no new privileges. Any existing profile is backed up before the file is written.",
         ),
         FIREJAIL_CONF,
         profile,

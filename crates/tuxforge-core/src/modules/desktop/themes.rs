@@ -18,6 +18,9 @@ pub fn packages() -> PackageSetModule {
             "Papirus icons and Kvantum so KDE and GTK apps stop looking mismatched.",
             Category::Desktop,
             RiskLevel::Low,
+        )
+        .explain(
+            "Papirus and Kvantum are asset packages only. The GTK and Qt presets apply to applications that follow the desktop theme, so nothing is patched inside an app.",
         ),
         &["papirus_icons", "kvantum"],
     )

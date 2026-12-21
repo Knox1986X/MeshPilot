@@ -54,6 +54,9 @@ pub fn daemon() -> PackageSetModule {
             "Installs auditd and augenrules.",
             Category::Security,
             RiskLevel::Low,
+        )
+        .explain(
+            "auditd records privileged operations and the packaged ruleset is left untouched; only the daemon is installed and enabled, so you keep a log of who changed what.",
         ),
         &["auditd"],
     )

@@ -14,6 +14,9 @@ pub fn packages() -> PackageSetModule {
              falls back to a bitmap font.",
             Category::Desktop,
             RiskLevel::Low,
+        )
+        .explain(
+            "Inter and JetBrains Mono come from official distro packages and Noto Color Emoji stops emoji from falling back to monochrome bitmaps; the fontconfig file only adds fallbacks, it never removes yours.",
         ),
         &["fonts"],
     )

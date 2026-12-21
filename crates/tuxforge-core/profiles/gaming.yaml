@@ -16,8 +16,10 @@ modules:
   zram:
     enabled: true
     percent: 25
+  # High risk (proprietary driver swap), so it stays opt-in: run
+  # `tuxforge apply gpu` when you have decided which driver you want.
   gpu:
-    enabled: true
+    enabled: false
     install_drivers: true
     vulkan: true
     multilib: true

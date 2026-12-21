@@ -166,7 +166,15 @@ impl SystemPackageManager {
                 return *backend;
             }
         }
-        Backend::None
+        // No binary visible (fixture root, minimal container): the distribution
+        // family still implies its package manager.
+        match base {
+            DistroBase::Debian => Backend::Apt,
+            DistroBase::Fedora => Backend::Dnf,
+            DistroBase::Arch => Backend::Pacman,
+            DistroBase::Suse => Backend::Zypper,
+            DistroBase::Unknown => Backend::None,
+        }
     }
 
     pub fn package_map(&self) -> &BTreeMap<String, PackageSpec> {

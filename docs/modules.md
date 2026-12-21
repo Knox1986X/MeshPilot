@@ -100,15 +100,16 @@ TLP packages, the generated TLP profile with a charge threshold, and battery hea
 | `tlp` | TLP packages | medium | `src/modules/hardware/power.rs` |
 | `usb_power` | USB autosuspend | low | `src/modules/hardware/usb_power.rs` |
 
-## Maintenance (3)
+## Maintenance (4)
 
-System updates, unattended-upgrades, unit health and the self-healing baseline.
+System updates, unattended-upgrades, unit health, bloat services and the self-healing baseline.
 
 | id | module | risk | file |
 | --- | --- | --- | --- |
 | `health` | Hardware health | safe | `src/modules/maintenance/health.rs` |
 | `scheduler` | Maintenance schedule | low | `src/modules/maintenance/scheduler.rs` |
 | `self_heal` | Self-healing | medium | `src/modules/maintenance/self_heal.rs` |
+| `services` | Bloat services | low | `src/modules/maintenance/services.rs` |
 
 ## Desktop (10)
 

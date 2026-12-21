@@ -4,6 +4,7 @@ pub mod cleanup;
 pub mod health;
 pub mod scheduler;
 pub mod self_heal;
+pub mod services;
 pub mod updates;
 
 use crate::modules::traits::Module;
@@ -15,5 +16,6 @@ pub fn modules() -> Vec<Box<dyn Module>> {
     all.extend(health::modules());
     all.extend(scheduler::modules());
     all.extend(self_heal::modules());
+    all.extend(services::modules());
     all
 }

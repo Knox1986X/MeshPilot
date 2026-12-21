@@ -130,7 +130,7 @@ async fn modules_are_compatible_or_explicitly_unsupported() {
 
 #[test]
 fn package_keys_resolve_on_every_base() {
-    let keys = ["git", "curl", "htop", "zram", "tlp", "codecs", "vulkan", "fonts"];
+    let keys = ["git", "curl", "htop", "zram_tools", "tlp", "codecs", "vulkan", "fonts"];
     for case in cases() {
         let (_dir, ctx) = testing::temp_system(case.os_release);
         for key in keys {

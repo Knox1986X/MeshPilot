@@ -207,7 +207,7 @@ impl BackupStore {
                 }
             }
         }
-        records.sort_by_key(|record| std::cmp::Reverse(record.created_at.clone()));
+        records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
         records
     }
 

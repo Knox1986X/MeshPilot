@@ -213,7 +213,7 @@ impl Module for CpuModule {
         }
 
         // 2. Persist across reboots.
-        let unit = Self::unit_contents(&governor, epp.as_deref());
+        let unit = Self::unit_contents(&governor, epp);
         ctx.write_file_for(dry_run, self.meta.id, UNIT_PATH, &unit)?;
         if !dry_run && ctx.executor.program_exists("systemctl") {
             let _ = ctx.run_checked(self.meta.id, ctx.systemctl("daemon-reload", "--no-pager")).await;

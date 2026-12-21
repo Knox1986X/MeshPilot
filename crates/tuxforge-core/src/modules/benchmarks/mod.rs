@@ -195,8 +195,8 @@ impl BenchmarkReport {
                     .unwrap_or(false)
             })
             .filter_map(|path| {
-                let raw = paths.read(&path)?;
-                serde_json::from_str(&raw).ok()
+                let contents = paths.read(&path)?;
+                serde_json::from_str(&contents).ok()
             })
             .collect();
         reports.sort_by(|a, b| b.created_at.cmp(&a.created_at));

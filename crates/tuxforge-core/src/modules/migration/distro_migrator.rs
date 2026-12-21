@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::Result;
 use crate::modules::helpers::ModuleMeta;
 use crate::modules::traits::{
-    AppliedChange, ApplyResult, Category, ChangeKind, Finding, Module, ModuleMeta, RiskLevel,
+    AppliedChange, ApplyResult, Category, ChangeKind, Finding, Module, RiskLevel,
     ScanResult, Suggestion,
 };
 use crate::SystemContext;

@@ -6,7 +6,7 @@ use crate::error::Result;
 use crate::executor::Command;
 use crate::modules::helpers::ModuleMeta;
 use crate::modules::traits::{
-    ApplyResult, Category, Finding, Module, ModuleMeta, RiskLevel, ScanResult,
+    ApplyResult, Category, Finding, Module, RiskLevel, ScanResult,
 };
 use crate::SystemContext;
 

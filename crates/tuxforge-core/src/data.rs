@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::error::Error;
 use crate::package_manager::{PackageSpec, StringOrList};
 
 pub const PACKAGE_MAP_YAML: &str = include_str!("../data/package_map.yaml");

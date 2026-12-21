@@ -4,8 +4,8 @@ use serde::Serialize;
 use tauri::State;
 
 use tuxforge_core::modules::benchmarks::system::SystemBenchModule;
-use tuxforge_core::modules::benchmarks::{BenchmarkKind, BenchmarkReport};
 use tuxforge_core::modules::Module;
+use tuxforge_core::modules::benchmarks::{BenchmarkKind, BenchmarkReport};
 
 use crate::state::AppState;
 

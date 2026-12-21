@@ -13,8 +13,8 @@ use async_trait::async_trait;
 use crate::data;
 use crate::error::Result;
 use crate::modules::traits::{
-    AppliedChange, ApplyResult, ChangeKind, Finding, Module, ModuleMeta, ModuleStatus, ScanResult,
-    Severity, Suggestion,
+    AppliedChange, ApplyResult, ChangeKind, Finding, Module, ModuleStatus, ScanResult,
+    Severity,
 };
 use crate::SystemContext;
 

@@ -17,7 +17,7 @@ pub fn gradient_svg() -> String {
     let _ = managed_header("wallpaper", "TuxForge wallpaper");
     String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- TuxForge wallpaper — generated, GPL-3.0. -->\n",
-    ) + r#"
+    ) + r##"
 <svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -38,7 +38,7 @@ pub fn gradient_svg() -> String {
     <path d="M0 1940 L3840 1540"/>
   </g>
 </svg>
-"#
+"##
 }
 
 pub struct WallpaperModule {

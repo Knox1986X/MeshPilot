@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 
 use crate::error::Result;
-use crate::modules::helpers::{managed_header, normalise};
+use crate::modules::helpers::managed_header;
 use crate::modules::traits::{
     AppliedChange, ApplyResult, Category, ChangeKind, Finding, Module, ModuleMeta, RiskLevel,
     ScanResult,

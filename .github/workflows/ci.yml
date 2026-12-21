@@ -64,7 +64,7 @@ jobs:
               echo "<details><summary>$log</summary>"
               echo
               echo '```'
-              grep -nE '^(error|warning)(\[|:)|^ *--> |^  = (note|help)' "$file" | head -120 | sed 's/\\/\\\\/g' || true
+              grep -E 'error(\[|:)|warning(\[|:)|^ *--> |^  = (note|help)' "$file" | head -150 || true
               echo '```'
               echo "</details>"
             done
@@ -127,7 +127,7 @@ jobs:
             if [ -s "$file" ]; then
               echo
               echo '```'
-              grep -nE '^(error|warning)(\[|:)|^ *--> |^  = (note|help)' "$file" | head -120 || true
+              grep -E 'error(\[|:)|warning(\[|:)' "$file" | head -150 || true
               echo '```'
             fi
           } > "$RUNNER_TEMP/comment.md"

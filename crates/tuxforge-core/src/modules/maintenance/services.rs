@@ -144,11 +144,7 @@ impl Module for ServicesModule {
             }
         }
 
-        result.score = if running == 0 {
-            100
-        } else {
-            ((running - unneeded) * 100 / running) as u8
-        };
+        result.score = ((running - unneeded) * 100).checked_div(running).unwrap_or(100) as u8;
         result.recompute_status();
         Ok(result)
     }

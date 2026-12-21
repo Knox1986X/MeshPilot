@@ -59,8 +59,8 @@ jobs:
         run: |
           digest() {
             sed -r 's/\x1b\[[0-9;]*m//g' "$1" \
-              | grep -E '(^|: )(error|warning)(\[|:)|panicked at|^failures:|test result: FAILED' -A1 \
-              | head -160 || true
+              | grep -E '(^|: )(error|warning)(\[|:)|panicked at|test result:|assertion|^ *left:|^ *right:|called .*on an .Err. value' \
+              | head -60 || true
           }
           {
             echo "### Engine ${{ matrix.os }}: clippy \`${{ steps.clippy.outcome }}\`, tests \`${{ steps.test.outcome }}\`"

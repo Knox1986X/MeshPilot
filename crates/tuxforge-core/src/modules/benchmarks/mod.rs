@@ -226,12 +226,17 @@ mod tests {
     fn improvement_respects_direction() {
         let faster = Measurement::throughput("cpu", 120.0, "ops/s");
         let slower = Measurement::throughput("cpu", 100.0, "ops/s");
-        assert_eq!(faster.improvement_over(&slower), Some(20.0));
+        let better = faster.improvement_over(&slower).expect("both measured");
+        assert!((better - 20.0).abs() < 1e-9, "+20 % expected, got {better}");
 
         let lower_latency = Measurement::latency("ping", 10.0, "ms");
         let higher_latency = Measurement::latency("ping", 20.0, "ms");
         assert_eq!(lower_latency.improvement_over(&higher_latency), Some(50.0));
-        assert_eq!(slower.improvement_over(&faster), Some(-16.666666666666668));
+        let worse = slower.improvement_over(&faster).expect("both measured");
+        assert!(
+            (worse + 16.666_666_666_666_668).abs() < 1e-9,
+            "-16.67 % expected, got {worse}"
+        );
     }
 
     #[test]

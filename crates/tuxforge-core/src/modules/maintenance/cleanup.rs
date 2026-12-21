@@ -183,34 +183,32 @@ impl Default for CleanupModule {
 
 /// `journalctl --disk-usage` prints e.g. `Archived and active journals take up 1.2G in the file system.`
 pub fn parse_journal_usage(output: &str) -> u64 {
-    let number: String = output
-        .chars()
-        .skip_while(|c| !c.is_ascii_digit() && *c != '.')
-        .take_while(|c| c.is_ascii_digit() || *c == '.')
-        .collect();
-    let Ok(value) = number.parse::<f64>() else {
-        return 0;
-    };
-    let unit = output
-        .split_whitespace()
-        .find(|word| {
-            matches!(
-                word.trim_end_matches('.'),
-                "B" | "K" | "M" | "G" | "T" | "KB" | "MB" | "GB" | "TB"
-            )
-        })
-        .unwrap_or("M")
-        .trim_end_matches('.')
-        .to_ascii_uppercase();
-    let multiplier = match unit.as_str() {
-        "B" => 1.0,
-        "K" | "KB" => 1024.0,
-        "M" | "MB" => 1024.0 * 1024.0,
-        "G" | "GB" => 1024.0 * 1024.0 * 1024.0,
-        "T" | "TB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
-        _ => 1.0,
-    };
-    (value * multiplier) as u64
+    // `Archived and active journals take up 1.4G in the file system.`
+    for word in output.split_whitespace() {
+        let number: String = word
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
+        if number.is_empty() {
+            continue;
+        }
+        let Ok(value) = number.parse::<f64>() else {
+            continue;
+        };
+        let unit = word[number.len()..]
+            .trim_end_matches('.')
+            .to_ascii_uppercase();
+        let multiplier = match unit.as_str() {
+            "B" => 1.0,
+            "K" | "KB" => 1024.0,
+            "M" | "MB" => 1024.0 * 1024.0,
+            "G" | "GB" => 1024.0 * 1024.0 * 1024.0,
+            "T" | "TB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+            _ => continue,
+        };
+        return (value * multiplier) as u64;
+    }
+    0
 }
 
 #[async_trait]
@@ -374,7 +372,7 @@ mod tests {
     fn parses_journal_disk_usage() {
         assert_eq!(
             parse_journal_usage("Archived and active journals take up 1.4G in the file system."),
-            1_502_696_652
+            (1.4 * 1024.0 * 1024.0 * 1024.0) as u64
         );
         assert_eq!(parse_journal_usage("Journals take up 512M."), 536_870_912);
         assert_eq!(parse_journal_usage("garbage"), 0);

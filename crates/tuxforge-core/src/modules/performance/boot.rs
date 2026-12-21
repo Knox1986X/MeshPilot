@@ -51,6 +51,13 @@ impl BootModule {
     /// Parse `systemd-analyze` summary ("Startup finished in 2.1s (kernel) + ...").
     pub fn parse_total(output: &str) -> Option<f64> {
         let line = output.lines().next()?;
+        // `Startup finished in 2.1s (kernel) + ... = 12.0s` — the part after `=`
+        // is authoritative; summing the segments and the total would double it.
+        if let Some((_, stated)) = line.split_once('=') {
+            if let Some(seconds) = parse_systemd_duration(stated.trim()) {
+                return Some(seconds);
+            }
+        }
         let mut total = 0.0;
         for token in line.split_whitespace() {
             if let Some(seconds) = parse_systemd_duration(token) {

@@ -152,7 +152,7 @@ mod tests {
         let hardware = HardwareSummary::from(&ctx.hardware);
         assert!(hardware.ram_gib > 0.0);
         assert!(!hardware.cpu_model.is_empty());
-        assert_eq!(hardware.pci_devices, ctx.hardware.pci_devices.len());
+        assert_eq!(hardware.pci_devices, ctx.hardware.pci.len());
     }
 
     #[test]

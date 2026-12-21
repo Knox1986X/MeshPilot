@@ -58,7 +58,7 @@ impl SnapshotModule {
             .into_iter()
             .filter(|path| path.ends_with(".json"))
             .filter_map(|path| {
-                serde_json::from_str::<Snapshot>(&ctx.paths.read_required(&path)?).ok()
+                serde_json::from_str::<Snapshot>(&ctx.paths.read(&path)?).ok()
             })
             .collect()
     }

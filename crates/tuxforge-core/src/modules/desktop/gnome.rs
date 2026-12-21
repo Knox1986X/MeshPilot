@@ -127,12 +127,12 @@ impl Module for GnomeModule {
             result
                 .details
                 .insert(format!("{schema} {key}"), current.clone());
-            if current == *value {
+            if current == value {
                 matching += 1;
             } else if !current.is_empty() {
                 result.findings.push(Finding::info(
                     format!("{key} = {current}"),
-                    *description,
+                    description,
                     current,
                     value.to_string(),
                 ));

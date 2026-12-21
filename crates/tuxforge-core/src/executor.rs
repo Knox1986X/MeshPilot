@@ -221,15 +221,17 @@ impl RealExecutor {
 #[async_trait]
 impl Executor for RealExecutor {
     async fn run(&self, command: Command) -> Result<CommandOutput> {
-        let display = command.display();
+        // Named `rendered`, not `display`: inside `tracing!` the identifier
+        // `display` resolves to `tracing::field::display`, not the local.
+        let rendered = command.display();
 
         if self.dry_run {
-            tracing::info!(target: "tuxforge::executor", "dry-run: {display}");
+            tracing::info!(target: "tuxforge::executor", "dry-run: {}", rendered);
             return Ok(CommandOutput {
                 status: 0,
-                stdout: format!("[dry-run] {display}"),
+                stdout: format!("[dry-run] {rendered}"),
                 dry_run: true,
-                command: display,
+                command: rendered,
                 ..Default::default()
             });
         }
@@ -262,7 +264,7 @@ impl Executor for RealExecutor {
         }
         process.env("LC_ALL", "C");
 
-        tracing::debug!(target: "tuxforge::executor", "run: {display}");
+        tracing::debug!(target: "tuxforge::executor", "run: {}", rendered);
 
         let mut child = process.spawn().map_err(|source| {
             if source.kind() == std::io::ErrorKind::NotFound {
@@ -289,8 +291,9 @@ impl Executor for RealExecutor {
                     program: command.program.clone(),
                     status: -1,
                     stderr: format!(
-                        "timed out after {}s: {display}",
-                        command.timeout.as_secs()
+                        "timed out after {}s: {}",
+                        command.timeout.as_secs(),
+                        rendered
                     ),
                 })
             }

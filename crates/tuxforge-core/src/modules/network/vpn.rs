@@ -49,7 +49,7 @@ impl VpnModule {
 
     /// True when a config contains something that looks like a private key.
     pub fn has_keypair(ctx: &SystemContext, iface: &str) -> Option<bool> {
-        let contents = ctx.paths.read_required(format!("{WG_DIR}/{iface}.conf"))?;
+        let contents = ctx.paths.read(format!("{WG_DIR}/{iface}.conf"))?;
         Some(contents.contains("PrivateKey"))
     }
 }

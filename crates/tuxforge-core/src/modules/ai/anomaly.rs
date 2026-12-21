@@ -44,7 +44,7 @@ impl Baseline {
     }
 
     pub fn load(ctx: &SystemContext) -> Option<Baseline> {
-        serde_json::from_str(&ctx.paths.read_required(BASELINE)?).ok()
+        serde_json::from_str(&ctx.paths.read(BASELINE)?).ok()
     }
 }
 

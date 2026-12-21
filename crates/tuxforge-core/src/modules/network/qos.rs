@@ -36,7 +36,7 @@ impl QosModule {
     }
 
     fn default_interface(ctx: &SystemContext) -> Option<String> {
-        let route = ctx.paths.read_required("/proc/net/route")?;
+        let route = ctx.paths.read("/proc/net/route")?;
         route.lines().skip(1).find_map(|line| {
             let fields: Vec<&str> = line.split_whitespace().collect();
             // destination 00000000 == default route

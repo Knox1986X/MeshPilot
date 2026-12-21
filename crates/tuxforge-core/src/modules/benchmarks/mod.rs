@@ -195,7 +195,7 @@ impl BenchmarkReport {
                     .unwrap_or(false)
             })
             .filter_map(|path| {
-                let contents = paths.read_required(&path)?;
+                let contents = paths.read(&path)?;
                 serde_json::from_str(&contents).ok()
             })
             .collect();

@@ -116,7 +116,7 @@ impl Module for SchedulerModule {
                 )
                 .await;
         }
-        ctx.backups.restore(backup_id, &ctx.paths)
+        ctx.backups.restore(backup_id, &ctx.paths).map(|_| ())
     }
 }
 

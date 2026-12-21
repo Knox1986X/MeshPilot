@@ -138,7 +138,7 @@ impl Module for KdeModule {
         } else {
             "kwriteconfig5"
         };
-        for (file, group, key, value, description) in TWEAKS {
+        for &(file, group, key, value, description) in TWEAKS {
             let command = Command::new(tool)
                 .arg("--file")
                 .arg(file)

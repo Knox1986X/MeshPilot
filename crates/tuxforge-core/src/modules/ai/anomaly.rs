@@ -44,7 +44,7 @@ impl Baseline {
     }
 
     pub fn load(ctx: &SystemContext) -> Option<Baseline> {
-        serde_json::from_str(&ctx.paths.read(BASELINE)?).ok()
+        serde_json::from_str(&ctx.paths.read_required(BASELINE)?).ok()
     }
 }
 
@@ -159,7 +159,7 @@ impl Module for AnomalyModule {
     }
 
     async fn rollback(&self, ctx: &SystemContext, backup_id: &str) -> Result<()> {
-        ctx.backups.restore(backup_id, &ctx.paths)
+        ctx.backups.restore(backup_id, &ctx.paths).map(|_| ())
     }
 }
 

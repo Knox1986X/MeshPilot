@@ -59,7 +59,7 @@ pub fn module_infos(ctx: &SystemContext) -> Vec<ModuleInfo> {
 }
 
 /// Which module ids exist, grouped by category — used by the sidebar.
-pub fn catalog() -> Vec<(Category, Vec<(&'static str, &'static str)>)> {
+pub fn catalog() -> Vec<(Category, Vec<(String, String)>)> {
     let modules = all_modules();
     Category::all()
         .iter()
@@ -67,7 +67,7 @@ pub fn catalog() -> Vec<(Category, Vec<(&'static str, &'static str)>)> {
             let entries = modules
                 .iter()
                 .filter(|module| module.category() == *category)
-                .map(|module| (module.id(), module.name()))
+                .map(|module| (module.id().to_string(), module.name().to_string()))
                 .collect::<Vec<_>>();
             (*category, entries)
         })

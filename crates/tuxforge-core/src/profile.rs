@@ -184,7 +184,7 @@ impl Profile {
     /// Load a user profile through [`SystemPaths`], so the GUI and the CLI agree
     /// about where profiles live (and so tests can use a fixture root).
     pub fn load_from_paths(paths: &crate::util::SystemPaths, absolute: &str) -> Option<Profile> {
-        let contents = paths.read(absolute)?;
+        let contents = paths.read_required(absolute)?;
         let profile: Profile = serde_yaml::from_str(&contents).ok()?;
         profile.resolve().ok()
     }

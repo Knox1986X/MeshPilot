@@ -178,7 +178,7 @@ impl Module for SelfHealModule {
                 )
                 .await;
         }
-        ctx.backups.restore(backup_id, &ctx.paths)
+        ctx.backups.restore(backup_id, &ctx.paths).map(|_| ())
     }
 }
 

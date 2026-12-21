@@ -1,5 +1,6 @@
 //! `storage_health` — SMART, wear levelling and SSD lifetime.
 
+use crate::SystemContext;
 use crate::modules::helpers::{ModuleMeta, ProbeModule, PackageSetModule};
 use crate::modules::traits::{Category, Module, RiskLevel};
 

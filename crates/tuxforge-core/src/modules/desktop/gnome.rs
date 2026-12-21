@@ -111,7 +111,7 @@ impl Module for GnomeModule {
         }
 
         let mut matching = 0usize;
-        for (schema, key, value, description) in TWEAKS {
+        for &(schema, key, value, description) in TWEAKS {
             let output = ctx
                 .executor
                 .run(
@@ -148,7 +148,7 @@ impl Module for GnomeModule {
         if !Self::applies(ctx) || !ctx.executor.program_exists("gsettings") {
             return Ok(result.with_message("no GNOME session detected"));
         }
-        for (schema, key, value, description) in TWEAKS {
+        for &(schema, key, value, description) in TWEAKS {
             if dry_run {
                 result
                     .messages
@@ -182,7 +182,7 @@ impl Module for GnomeModule {
     }
 
     async fn rollback(&self, ctx: &SystemContext, _backup_id: &str) -> Result<()> {
-        for (schema, key, _, _) in TWEAKS {
+        for &(schema, key, _, _) in TWEAKS {
             let _ = ctx
                 .run(
                     self.meta.id,

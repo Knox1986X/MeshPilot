@@ -37,7 +37,7 @@ impl DotfilesModule {
 
     fn home(ctx: &SystemContext) -> Option<String> {
         if let Ok(user) = std::env::var("SUDO_USER") {
-            if let Ok(passwd) = ctx.paths.read("/etc/passwd") {
+            if let Some(passwd) = ctx.paths.read("/etc/passwd") {
                 if let Some(line) = passwd
                     .lines()
                     .find(|line| line.starts_with(&format!("{user}:")))

@@ -1,5 +1,6 @@
 //! `vm` — guest detection and guest-tool installation.
 
+use crate::SystemContext;
 use crate::modules::helpers::{ModuleMeta, PackageSetModule, ProbeModule};
 use crate::modules::traits::{Category, Module, RiskLevel};
 

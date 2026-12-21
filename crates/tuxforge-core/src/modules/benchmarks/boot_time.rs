@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use crate::error::Result;
 use crate::executor::Command;
 use crate::modules::benchmarks::{BenchmarkKind, BenchmarkReport, Measurement};
-use crate::modules::traits::{
+use crate::modules::traits::{ChangeKind, 
     AppliedChange, ApplyResult, Category, Module, ModuleMeta, RiskLevel, ScanResult,
 };
 use crate::SystemContext;

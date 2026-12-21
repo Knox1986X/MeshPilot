@@ -58,7 +58,7 @@ impl SnapshotModule {
             .into_iter()
             .filter(|path| path.ends_with(".json"))
             .filter_map(|path| {
-                serde_json::from_str::<Snapshot>(&ctx.paths.read(&path)?).ok()
+                serde_json::from_str::<Snapshot>(&ctx.paths.read_required(&path)?).ok()
             })
             .collect()
     }
@@ -124,7 +124,7 @@ impl Module for SnapshotModule {
     }
 
     async fn rollback(&self, ctx: &SystemContext, backup_id: &str) -> Result<()> {
-        ctx.backups.restore(backup_id, &ctx.paths)
+        ctx.backups.restore(backup_id, &ctx.paths).map(|_| ())
     }
 }
 

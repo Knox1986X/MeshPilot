@@ -53,7 +53,9 @@ impl SystemPaths {
             match component {
                 Component::Normal(part) => out.push(part),
                 Component::RootDir | Component::Prefix(_) | Component::CurDir => {}
-                Component::ParentDir => out.pop(),
+                Component::ParentDir => {
+                    out.pop();
+                }
             };
         }
         out

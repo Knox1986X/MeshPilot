@@ -506,7 +506,7 @@ impl Module for DriverModule {
         if !record.installed_packages.is_empty() {
             let _ = ctx.package_manager.remove(&record.installed_packages).await;
         }
-        ctx.backups.restore(backup_id, &ctx.paths)
+        ctx.backups.restore(backup_id, &ctx.paths).map(|_| ())
     }
 }
 

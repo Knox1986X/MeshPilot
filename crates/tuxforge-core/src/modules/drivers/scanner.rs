@@ -348,13 +348,13 @@ mod tests {
     use std::path::Path;
 
     fn seed_gpu(root: &Path, vendor: &str, device: &str, driver: Option<&str>) {
-        let slot = format!("{root}/sys/bus/pci/devices/0000:01:00.0");
+        let slot = format!("{}/sys/bus/pci/devices/0000:01:00.0", root.display());
         std::fs::create_dir_all(&slot).unwrap();
         std::fs::write(format!("{slot}/vendor"), format!("0x{vendor}\n")).unwrap();
         std::fs::write(format!("{slot}/device"), format!("0x{device}\n")).unwrap();
         std::fs::write(format!("{slot}/class"), "0x030000\n").unwrap();
         if let Some(driver) = driver {
-            let module_dir = format!("{root}/sys/bus/pci/drivers/{driver}");
+            let module_dir = format!("{}/sys/bus/pci/drivers/{driver}", root.display());
             std::fs::create_dir_all(&module_dir).unwrap();
             std::os::unix::fs::symlink(&module_dir, format!("{slot}/driver")).unwrap();
         }

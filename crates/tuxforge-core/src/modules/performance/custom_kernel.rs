@@ -174,7 +174,7 @@ impl Module for CustomKernelModule {
     }
 
     async fn rollback(&self, ctx: &SystemContext, backup_id: &str) -> Result<()> {
-        ctx.backups.restore(backup_id, &ctx.paths)
+        ctx.backups.restore(backup_id, &ctx.paths).map(|_| ())
     }
 }
 

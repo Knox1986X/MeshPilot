@@ -77,6 +77,13 @@ jobs:
             done
           } > "$RUNNER_TEMP/comment.md"
           cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          # Annotations survive rate limits and are readable through the API.
+          n=0
+          while IFS= read -r line; do
+            n=$((n + 1))
+            [ "$n" -gt 10 ] && break
+            echo "::error title=compile::$(printf '%s' "$line" | cut -c1-900)"
+          done < <(grep -E 'error(\[|:)|warning(\[|:)' "$RUNNER_TEMP"/*.log 2>/dev/null | head -10 || true)
           if [ -n "$PR_NUMBER" ]; then
             for attempt in 1 2 3 4; do
               if gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md"; then
@@ -151,6 +158,13 @@ jobs:
             fi
           } > "$RUNNER_TEMP/comment.md"
           cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          # Annotations survive rate limits and are readable through the API.
+          n=0
+          while IFS= read -r line; do
+            n=$((n + 1))
+            [ "$n" -gt 10 ] && break
+            echo "::error title=compile::$(printf '%s' "$line" | cut -c1-900)"
+          done < <(grep -E 'error(\[|:)|warning(\[|:)' "$RUNNER_TEMP"/*.log 2>/dev/null | head -10 || true)
           if [ -n "$PR_NUMBER" ]; then
             for attempt in 1 2 3 4; do
               if gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md"; then

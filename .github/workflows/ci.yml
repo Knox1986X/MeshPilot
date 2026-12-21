@@ -57,6 +57,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          digest() {
+            sed -r 's/\x1b\[[0-9;]*m//g' "$1" \
+              | grep -E '(^|: )(error|warning)(\[|:)|panicked at|^failures:|test result: FAILED' -A1 \
+              | head -160 || true
+          }
           {
             echo "### Engine ${{ matrix.os }}: clippy \`${{ steps.clippy.outcome }}\`, tests \`${{ steps.test.outcome }}\`"
             for log in clippy test; do
@@ -65,33 +70,24 @@ jobs:
               echo "<details><summary>$log</summary>"
               echo
               echo '```'
-              filtered=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" \
-                | grep -E 'error(\[|:)|warning(\[|:) |^ *--> |^  = (note|help)|panicked at|test result:|^failures:' \
-                  | head -150 || true)
-              if [ -z "$filtered" ]; then
-                filtered=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" | tail -60)
-              fi
-              printf '%s\n' "$filtered"
+              digest "$file"
               echo '```'
               echo "</details>"
             done
           } > "$RUNNER_TEMP/comment.md"
           cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
-          # Annotations survive rate limits and are readable through the API.
           n=0
-          while IFS= read -r line; do
-            n=$((n + 1))
-            [ "$n" -gt 10 ] && break
-            echo "::error title=compile::$(printf '%s' "$line" | cut -c1-900)"
-          done < <(grep -E 'error(\[|:)|warning(\[|:)' "$RUNNER_TEMP"/*.log 2>/dev/null | head -10 || true)
+          for log in clippy test; do
+            file="$RUNNER_TEMP/$log.log"
+            [ -s "$file" ] || continue
+            while IFS= read -r line; do
+              n=$((n + 1))
+              [ "$n" -gt 10 ] && break
+              echo "::error title=$log::$(printf '%s' "$line" | cut -c1-900)"
+            done < <(digest "$file")
+          done
           if [ -n "$PR_NUMBER" ]; then
-            for attempt in 1 2 3 4; do
-              if gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md"; then
-                break
-              fi
-              echo "comment attempt $attempt failed, retrying in 15s" >&2
-              sleep 15
-            done
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || true
           else
             cat "$RUNNER_TEMP/comment.md"
           fi
@@ -142,37 +138,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          file="$RUNNER_TEMP/clippy.log"
+          digest=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" 2>/dev/null \
+            | grep -E '(^|: )(error|warning)(\[|:)|panicked at|test result: FAILED' -A1 \
+            | head -160 || true)
           {
             echo "### GUI clippy: \`${{ steps.clippy.outcome }}\`"
-            file="$RUNNER_TEMP/clippy.log"
-            if [ -s "$file" ]; then
-              echo
-              echo '```'
-              filtered=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" \
-                | grep -E 'error(\[|:)|warning(\[|:)' | head -150 || true)
-              if [ -z "$filtered" ]; then
-                filtered=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" | tail -60)
-              fi
-              printf '%s\n' "$filtered"
-              echo '```'
-            fi
+            echo
+            echo '```'
+            printf '%s\n' "$digest"
+            echo '```'
           } > "$RUNNER_TEMP/comment.md"
           cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
-          # Annotations survive rate limits and are readable through the API.
           n=0
           while IFS= read -r line; do
             n=$((n + 1))
             [ "$n" -gt 10 ] && break
-            echo "::error title=compile::$(printf '%s' "$line" | cut -c1-900)"
-          done < <(grep -E 'error(\[|:)|warning(\[|:)' "$RUNNER_TEMP"/*.log 2>/dev/null | head -10 || true)
+            echo "::error title=gui::$(printf '%s' "$line" | cut -c1-900)"
+          done < <(printf '%s\n' "$digest")
           if [ -n "$PR_NUMBER" ]; then
-            for attempt in 1 2 3 4; do
-              if gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md"; then
-                break
-              fi
-              echo "comment attempt $attempt failed, retrying in 15s" >&2
-              sleep 15
-            done
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || true
           else
             cat "$RUNNER_TEMP/comment.md"
           fi

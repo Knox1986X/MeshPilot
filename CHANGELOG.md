@@ -34,6 +34,20 @@ The first release with a complete engine and a usable interface.
 - CI: format, clippy, tests, distribution matrix, frontend type check and build;
   bundling and release workflows.
 
+### Fixed
+- First real `cargo build` / `cargo clippy -D warnings` / `cargo test` pass on
+  Ubuntu 22.04 and 24.04 (145 tests): duplicate `ModuleMeta` imports, an
+  `Option`/`Result` mix-up in `SystemPaths::read`, `rollback()` signatures,
+  `&&str` bindings from slice destructuring, a `display` binding that collided
+  with `tracing::field::display`, and `new_without_default` across the module
+  catalogue.
+- Package maps now accept both spellings of the Red Hat family (`rhel`/`fedora`),
+  `XDG_CURRENT_DESKTOP=ubuntu:GNOME` is normalised, and the package backend falls
+  back to the distribution family when no binary is visible (fixtures, containers).
+- `boot` sums the systemd total once; `cleanup` reads `1.4G` style journal sizes.
+- Added the `services` module the built-in profiles referenced, and kept the
+  high-risk GPU driver swap out of the default profiles.
+
 ### Notes
 - The specification's `src-tauri/src/{core,modules,data,profiles}` lives in
   `crates/tuxforge-core` so the CLI and TUI stay free of GUI dependencies.

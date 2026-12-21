@@ -361,7 +361,7 @@ fn detect_disks(paths: &SystemPaths) -> Vec<DiskInfo> {
         });
     }
     disks.retain(|disk| !disk.removable);
-    disks.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    disks.sort_by_key(|disk| std::cmp::Reverse(disk.size_bytes));
     disks
 }
 

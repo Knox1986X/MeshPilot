@@ -55,6 +55,13 @@ impl DiskModule {
     }
 }
 
+impl Default for DiskModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for DiskModule {
     fn meta(&self) -> &ModuleMeta {

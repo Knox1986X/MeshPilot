@@ -132,6 +132,13 @@ impl SystemBenchModule {
     }
 }
 
+impl Default for SystemBenchModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for SystemBenchModule {
     fn meta(&self) -> &ModuleMeta {

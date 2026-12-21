@@ -123,6 +123,13 @@ impl FilesystemModule {
     }
 }
 
+impl Default for FilesystemModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for FilesystemModule {
     fn meta(&self) -> &ModuleMeta {

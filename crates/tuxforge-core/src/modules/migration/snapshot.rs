@@ -64,6 +64,13 @@ impl SnapshotModule {
     }
 }
 
+impl Default for SnapshotModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for SnapshotModule {
     fn meta(&self) -> &ModuleMeta {
@@ -113,7 +120,7 @@ impl Module for SnapshotModule {
         };
         let path = format!("{SNAPSHOT_DIR}/{name}.json");
         result.backup_id =
-            ctx.snapshot_for(dry_run, self.meta.id, "snapshot", &[path.clone()])?;
+            ctx.snapshot_for(dry_run, self.meta.id, "snapshot", std::slice::from_ref(&path))?;
         ctx.write_file_for(dry_run, self.meta.id, &path, &serde_json::to_string_pretty(&snapshot)?)?;
         result.changes.push(AppliedChange::new(
             ChangeKind::File,

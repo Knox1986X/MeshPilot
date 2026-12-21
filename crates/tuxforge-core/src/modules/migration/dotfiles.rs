@@ -52,6 +52,13 @@ impl DotfilesModule {
     }
 }
 
+impl Default for DotfilesModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for DotfilesModule {
     fn meta(&self) -> &ModuleMeta {

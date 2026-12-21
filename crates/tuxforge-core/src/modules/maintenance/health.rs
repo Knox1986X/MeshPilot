@@ -50,6 +50,13 @@ impl HealthModule {
     }
 }
 
+impl Default for HealthModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for HealthModule {
     fn meta(&self) -> &ModuleMeta {
@@ -187,7 +194,7 @@ impl Module for HealthModule {
         Ok(result)
     }
 
-    async fn apply(&self, ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
+    async fn apply(&self, _ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
         Ok(ApplyResult::new(dry_run)
             .with_message("health monitoring is read-only — replace failing hardware, do not tune it"))
     }

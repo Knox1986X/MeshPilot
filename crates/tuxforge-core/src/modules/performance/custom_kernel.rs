@@ -104,6 +104,13 @@ impl CustomKernelModule {
     }
 }
 
+impl Default for CustomKernelModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for CustomKernelModule {
     fn meta(&self) -> &ModuleMeta {

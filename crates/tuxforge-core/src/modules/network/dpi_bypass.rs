@@ -38,10 +38,6 @@ impl DpiBypassModule {
         }
     }
 
-    fn configured(ctx: &SystemContext) -> bool {
-        ctx.paths.exists(ZAPRET_CONF) && ctx.paths.exists("/usr/bin/nfqws")
-    }
-
     fn configuration() -> String {
         managed_header("dpi_bypass", "zapret / nfqws configuration (TuxForge)") +
             "# Conservative defaults: split TLS ClientHello at the SNI, desync with\n\
@@ -60,6 +56,13 @@ impl DpiBypassModule {
             )
     }
 }
+
+impl Default for DpiBypassModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 
 #[async_trait]
 impl Module for DpiBypassModule {

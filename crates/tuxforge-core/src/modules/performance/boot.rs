@@ -61,6 +61,13 @@ impl BootModule {
     }
 }
 
+impl Default for BootModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 /// `1min 2.345s`, `2.345s`, `812ms` → seconds.
 pub fn parse_systemd_duration(raw: &str) -> Option<f64> {
     let mut total = 0.0;
@@ -172,7 +179,7 @@ impl Module for BootModule {
         Ok(result)
     }
 
-    async fn apply(&self, ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
+    async fn apply(&self, _ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
         Ok(ApplyResult::new(dry_run)
             .with_message("boot analysis is read-only — disable slow units manually"))
     }

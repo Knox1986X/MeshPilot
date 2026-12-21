@@ -38,6 +38,13 @@ impl PamIntegrationModule {
     }
 }
 
+impl Default for PamIntegrationModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for PamIntegrationModule {
     fn meta(&self) -> &ModuleMeta {
@@ -118,7 +125,7 @@ impl Module for PamIntegrationModule {
         Ok(result)
     }
 
-    async fn apply(&self, ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
+    async fn apply(&self, _ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
         Ok(ApplyResult::new(dry_run)
             .with_message("PAM changes are intentionally manual — run `fprintd-enroll` and edit /etc/pam.d yourself"))
     }

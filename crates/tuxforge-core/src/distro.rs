@@ -323,7 +323,7 @@ mod tests {
         let d = parse("ID=weirdos\nNAME=\"Weird OS\"\n");
         assert_eq!(d.base, DistroBase::Unknown);
         assert_eq!(d.name, "Weird OS");
-        assert_eq!(d.summary().contains("Weird OS"), true);
+        assert!(d.summary().contains("Weird OS"));
     }
 
     #[test]

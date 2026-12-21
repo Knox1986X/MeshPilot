@@ -158,11 +158,7 @@ impl Module for SysctlModule {
             }
         }
 
-        result.score = if applicable == 0 {
-            100
-        } else {
-            (matched * 100 / applicable) as u8
-        };
+        result.score = (matched * 100).checked_div(applicable).unwrap_or(100) as u8;
         result.recompute_status();
         Ok(result)
     }
@@ -184,7 +180,7 @@ impl Module for SysctlModule {
             dry_run,
             self.meta.id,
             &format!("{} sysctl drop-in", self.meta.name),
-            &[path.clone()],
+            std::slice::from_ref(&path),
         )?;
         ctx.write_file_for(dry_run, self.meta.id, &path, &contents)?;
 
@@ -692,11 +688,7 @@ impl Module for ProbeModule {
 
 /// Percentage of `total` items that are already correct (100 when empty).
 pub fn ratio_score(correct: usize, total: usize) -> u8 {
-    if total == 0 {
-        100
-    } else {
-        ((correct * 100) / total).min(100) as u8
-    }
+    (correct * 100).checked_div(total).unwrap_or(100).min(100) as u8
 }
 
 /// Convenience for modules that simply do not apply to a distribution.

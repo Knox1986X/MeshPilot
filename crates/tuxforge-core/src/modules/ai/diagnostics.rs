@@ -58,6 +58,13 @@ impl DiagnosticsModule {
     }
 }
 
+impl Default for DiagnosticsModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for DiagnosticsModule {
     fn meta(&self) -> &ModuleMeta {

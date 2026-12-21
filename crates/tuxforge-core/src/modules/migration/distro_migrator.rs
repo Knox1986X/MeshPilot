@@ -102,6 +102,13 @@ impl DistroMigratorModule {
     }
 }
 
+impl Default for DistroMigratorModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for DistroMigratorModule {
     fn meta(&self) -> &ModuleMeta {
@@ -145,7 +152,7 @@ impl Module for DistroMigratorModule {
         let path = format!("{EXPORT_DIR}/machine-{stamp}.yaml");
 
         result.backup_id =
-            ctx.snapshot_for(dry_run, self.meta.id, "machine profile", &[path.clone()])?;
+            ctx.snapshot_for(dry_run, self.meta.id, "machine profile", std::slice::from_ref(&path))?;
         ctx.write_file_for(dry_run, self.meta.id, &path, &bundle.to_yaml())?;
         result.changes.push(AppliedChange::new(
             ChangeKind::File,

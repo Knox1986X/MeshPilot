@@ -51,6 +51,13 @@ impl SchedulerModule {
     }
 }
 
+impl Default for SchedulerModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for SchedulerModule {
     fn meta(&self) -> &ModuleMeta {

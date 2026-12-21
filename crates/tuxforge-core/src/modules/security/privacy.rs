@@ -86,6 +86,13 @@ impl PrivacyModule {
     }
 }
 
+impl Default for PrivacyModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for PrivacyModule {
     fn meta(&self) -> &ModuleMeta {

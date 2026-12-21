@@ -52,6 +52,13 @@ impl AppArmorModule {
     }
 }
 
+impl Default for AppArmorModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for AppArmorModule {
     fn meta(&self) -> &ModuleMeta {

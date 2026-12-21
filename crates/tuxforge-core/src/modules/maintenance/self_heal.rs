@@ -65,6 +65,13 @@ impl SelfHealModule {
     }
 }
 
+impl Default for SelfHealModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for SelfHealModule {
     fn meta(&self) -> &ModuleMeta {

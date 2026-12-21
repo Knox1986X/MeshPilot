@@ -69,6 +69,13 @@ impl PowerModule {
     }
 }
 
+impl Default for PowerModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for PowerModule {
     fn meta(&self) -> &ModuleMeta {

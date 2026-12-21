@@ -42,6 +42,13 @@ impl PowerBenchModule {
     }
 }
 
+impl Default for PowerBenchModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for PowerBenchModule {
     fn meta(&self) -> &ModuleMeta {

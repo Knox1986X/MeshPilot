@@ -57,6 +57,13 @@ impl ZramModule {
     }
 }
 
+impl Default for ZramModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for ZramModule {
     fn meta(&self) -> &ModuleMeta {

@@ -45,6 +45,13 @@ impl NasProbe {
     }
 }
 
+impl Default for NasProbe {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for NasProbe {
     fn meta(&self) -> &ModuleMeta {
@@ -91,7 +98,7 @@ impl Module for NasProbe {
         Ok(result)
     }
 
-    async fn apply(&self, ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
+    async fn apply(&self, _ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
         Ok(ApplyResult::new(dry_run)
             .with_message("mounting shares needs credentials — follow the suggestion"))
     }

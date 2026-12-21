@@ -33,6 +33,13 @@ impl BootTimeModule {
     }
 }
 
+impl Default for BootTimeModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for BootTimeModule {
     fn meta(&self) -> &ModuleMeta {

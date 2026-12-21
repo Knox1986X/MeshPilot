@@ -56,6 +56,13 @@ impl QosModule {
     }
 }
 
+impl Default for QosModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for QosModule {
     fn meta(&self) -> &ModuleMeta {
@@ -86,7 +93,7 @@ impl Module for QosModule {
             Some(interface) => {
                 let current = ctx
                     .paths
-                    .read_trimmed(&format!("/sys/class/net/{interface}/qdisc"))
+                    .read_trimmed(format!("/sys/class/net/{interface}/qdisc"))
                     .unwrap_or_default();
                 result.details.insert("qdisc".into(), current);
                 if !ctx.paths.exists(QOS_UNIT) {

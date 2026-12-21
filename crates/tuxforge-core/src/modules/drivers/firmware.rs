@@ -36,6 +36,13 @@ impl FirmwareModule {
     }
 }
 
+impl Default for FirmwareModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for FirmwareModule {
     fn meta(&self) -> &ModuleMeta {

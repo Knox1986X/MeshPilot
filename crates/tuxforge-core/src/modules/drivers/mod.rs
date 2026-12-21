@@ -152,7 +152,7 @@ impl DriverManager {
                 dry_run,
                 "drivers",
                 "module blacklist",
-                &[blacklist.clone()],
+                std::slice::from_ref(&blacklist),
             )?;
             ctx.write_file_for(dry_run, "drivers", &blacklist, &contents)?;
             if !dry_run && ctx.executor.program_exists("modprobe") {

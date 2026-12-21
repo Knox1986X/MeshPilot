@@ -127,18 +127,6 @@ pub fn print_findings(modules: &[&ModuleScan], limit: usize) {
     }
 }
 
-pub fn status_label(module: &ModuleScan) -> String {
-    if let Some(error) = &module.error {
-        return red(&format!("error: {error}"));
-    }
-    match module.status {
-        tuxforge_core::modules::ModuleStatus::Optimal => green("optimal"),
-        tuxforge_core::modules::ModuleStatus::CanImprove => yellow("can improve"),
-        tuxforge_core::modules::ModuleStatus::Problem => red("problem"),
-        tuxforge_core::modules::ModuleStatus::Unsupported => dim("unsupported"),
-    }
-}
-
 pub fn truncate(text: &str, width: usize) -> String {
     if text.chars().count() <= width {
         return text.to_string();

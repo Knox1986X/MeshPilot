@@ -65,9 +65,9 @@ impl MemoryModule {
         out.push_str(&format!(
             "# Prefer keeping anonymous pages in RAM.\nvm.swappiness = {swappiness}\n\n"
         ));
-        out.push_str(&format!(
-            "# Keep dentry/inode caches while memory pressure is low.\nvm.vfs_cache_pressure = 50\n\n"
-        ));
+        out.push_str(
+            "# Keep dentry/inode caches while memory pressure is low.\nvm.vfs_cache_pressure = 50\n\n",
+        );
         out.push_str(&format!(
             "# Emergency pool sized from RAM so allocation bursts do not stall.\nvm.min_free_kbytes = {min_free}\n\n"
         ));
@@ -75,6 +75,13 @@ impl MemoryModule {
         out
     }
 }
+
+impl Default for MemoryModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 
 #[async_trait]
 impl Module for MemoryModule {

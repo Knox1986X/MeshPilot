@@ -86,6 +86,13 @@ impl FirewallModule {
     }
 }
 
+impl Default for FirewallModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for FirewallModule {
     fn meta(&self) -> &ModuleMeta {

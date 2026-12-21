@@ -71,6 +71,13 @@ impl AnomalyModule {
     }
 }
 
+impl Default for AnomalyModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for AnomalyModule {
     fn meta(&self) -> &ModuleMeta {

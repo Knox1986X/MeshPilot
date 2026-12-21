@@ -47,6 +47,13 @@ impl CloudProbe {
     }
 }
 
+impl Default for CloudProbe {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for CloudProbe {
     fn meta(&self) -> &ModuleMeta {
@@ -89,7 +96,7 @@ impl Module for CloudProbe {
         Ok(result)
     }
 
-    async fn apply(&self, ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
+    async fn apply(&self, _ctx: &SystemContext, dry_run: bool) -> Result<ApplyResult> {
         Ok(ApplyResult::new(dry_run).with_message("run `rclone config` to add a remote"))
     }
 

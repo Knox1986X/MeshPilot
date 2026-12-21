@@ -43,6 +43,13 @@ impl AppLaunchModule {
     }
 }
 
+impl Default for AppLaunchModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for AppLaunchModule {
     fn meta(&self) -> &ModuleMeta {

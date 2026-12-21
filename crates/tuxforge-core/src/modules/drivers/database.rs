@@ -195,7 +195,7 @@ impl VendorMatch {
             .filter(|(name, _)| **name != recommended_name)
             .map(|(name, driver)| DriverInfo::from_entry(name, driver, base))
             .collect();
-        alternatives.sort_by(|a, b| b.performance_tier.cmp(&a.performance_tier));
+        alternatives.sort_by_key(|driver| std::cmp::Reverse(driver.performance_tier));
 
         Some(VendorMatch {
             category: match category {

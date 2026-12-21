@@ -108,6 +108,13 @@ impl CpuModule {
     }
 }
 
+impl Default for CpuModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for CpuModule {
     fn meta(&self) -> &ModuleMeta {
@@ -206,7 +213,7 @@ impl Module for CpuModule {
         }
 
         // 2. Persist across reboots.
-        let unit = Self::unit_contents(&governor, epp.as_deref());
+        let unit = Self::unit_contents(governor, epp.as_deref());
         ctx.write_file_for(dry_run, self.meta.id, UNIT_PATH, &unit)?;
         if !dry_run && ctx.executor.program_exists("systemctl") {
             let _ = ctx.run_checked(self.meta.id, ctx.systemctl("daemon-reload", "--no-pager")).await;

@@ -54,6 +54,13 @@ impl VpnModule {
     }
 }
 
+impl Default for VpnModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for VpnModule {
     fn meta(&self) -> &ModuleMeta {

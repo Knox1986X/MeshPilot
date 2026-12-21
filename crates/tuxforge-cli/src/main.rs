@@ -17,7 +17,6 @@ use clap::Parser;
 use tuxforge_core::backup::BackupRecord;
 use tuxforge_core::config::Config;
 use tuxforge_core::engine;
-use tuxforge_core::executor::Executor;
 use tuxforge_core::i18n::Locale;
 use tuxforge_core::modules::benchmarks::system::SystemBenchModule;
 use tuxforge_core::modules::benchmarks::{BenchmarkKind, BenchmarkReport};
@@ -25,7 +24,6 @@ use tuxforge_core::modules::drivers::DriverManager;
 use tuxforge_core::modules::migration::distro_migrator::MachineBundle;
 use tuxforge_core::modules::migration::snapshot::{Snapshot, SnapshotModule};
 use tuxforge_core::modules::registry;
-use tuxforge_core::modules::Module;
 use tuxforge_core::profile::Profile;
 use tuxforge_core::{SystemContext, VERSION};
 

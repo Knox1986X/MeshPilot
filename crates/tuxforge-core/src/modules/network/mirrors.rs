@@ -108,6 +108,13 @@ impl MirrorsModule {
     }
 }
 
+impl Default for MirrorsModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for MirrorsModule {
     fn meta(&self) -> &ModuleMeta {
@@ -199,7 +206,7 @@ impl Module for MirrorsModule {
                     ranked.push((url, latency));
                 }
             }
-            ranked.sort_by(|a, b| a.1.cmp(&b.1));
+            ranked.sort_by_key(|entry| entry.1);
         }
         let best = ranked
             .first()

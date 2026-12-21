@@ -437,7 +437,7 @@ mod tests {
         assert!(summary.modules.len() > 60);
         assert!(summary.score.overall <= 100);
         assert!(!summary.distro.id.is_empty());
-        assert_eq!(summary.dry_run, false);
+        assert!(!summary.dry_run);
         // Scanning twice must give the same result (no hidden state).
         let again = scan_all(&ctx, None).await.unwrap();
         assert_eq!(summary.modules.len(), again.modules.len());

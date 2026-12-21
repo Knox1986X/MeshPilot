@@ -6,7 +6,7 @@
 use tuxforge_core::distro::DistroBase;
 use tuxforge_core::engine;
 use tuxforge_core::modules::registry;
-use tuxforge_core::package_manager::{Backend, PackageManager};
+use tuxforge_core::package_manager::Backend;
 use tuxforge_core::testing;
 
 struct Case {

@@ -26,17 +26,15 @@ pub struct CleanupTarget {
 /// Recursively sum file sizes (bounded, so a huge cache cannot hang the scan).
 pub fn directory_size(root: &std::path::Path, max_entries: usize) -> u64 {
     let mut total = 0u64;
-    let mut seen = 0usize;
     let walker = walkdir::WalkDir::new(root)
         .follow_links(false)
         .max_depth(6)
         .into_iter()
         .filter_map(|entry| entry.ok());
-    for entry in walker {
+    for (seen, entry) in walker.enumerate() {
         if seen >= max_entries {
             break;
         }
-        seen += 1;
         if let Ok(metadata) = entry.metadata() {
             if metadata.is_file() {
                 total += metadata.len();
@@ -175,6 +173,13 @@ impl CleanupModule {
         Ok(targets)
     }
 }
+
+impl Default for CleanupModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 
 /// `journalctl --disk-usage` prints e.g. `Archived and active journals take up 1.2G in the file system.`
 pub fn parse_journal_usage(output: &str) -> u64 {

@@ -185,9 +185,11 @@ mod tests {
 
     #[test]
     fn yaml_round_trip() {
-        let mut config = Config::default();
-        config.language = Some(Locale::Ru);
-        config.backup_retention = 7;
+        let mut config = Config {
+            language: Some(Locale::Ru),
+            backup_retention: 7,
+            ..Config::default()
+        };
         config.disabled_modules.push("custom_kernel".into());
         let yaml = config.to_yaml();
         let parsed = Config::from_yaml(&yaml).unwrap();

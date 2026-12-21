@@ -63,7 +63,7 @@ pub async fn benchmark(servers: &[String], name: &str) -> Vec<(String, Duration)
             results.push((server.clone(), rtt));
         }
     }
-    results.sort_by(|a, b| a.1.cmp(&b.1));
+    results.sort_by_key(|entry| entry.1);
     results
 }
 
@@ -135,6 +135,13 @@ impl DnsModule {
         !ctx.dry_run && !ctx.paths.is_isolated()
     }
 }
+
+impl Default for DnsModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 
 #[async_trait]
 impl Module for DnsModule {

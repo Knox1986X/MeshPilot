@@ -150,7 +150,7 @@ fn verdict(
         return bare;
     };
     let Some(matched) =
-        VendorMatch::recommend_for(category, &device_type.id(), vendor_id, device_id, ctx.distro.base)
+        VendorMatch::recommend_for(category, device_type.id(), vendor_id, device_id, ctx.distro.base)
     else {
         // Not in the database: we still know whether *a* driver is bound.
         let mut verdict = bare;

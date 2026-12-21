@@ -65,6 +65,13 @@ impl WallpaperModule {
     }
 }
 
+impl Default for WallpaperModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
 #[async_trait]
 impl Module for WallpaperModule {
     fn meta(&self) -> &ModuleMeta {

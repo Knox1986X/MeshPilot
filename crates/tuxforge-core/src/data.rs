@@ -72,9 +72,22 @@ fn resolve_mapping(
     let Some(mapping) = mapping else {
         return Vec::new();
     };
+    // The YAML is keyed by package-manager family (`rhel`, `suse`), callers pass
+    // `DistroBase::id()` (`fedora`, `suse`); accept both spellings.
+    let aliases: &[&str] = match base_key {
+        "fedora" => &["fedora", "rhel", "redhat", "dnf"],
+        "debian" => &["debian", "ubuntu", "apt"],
+        "arch" => &["arch", "archlinux", "pacman"],
+        "suse" => &["suse", "opensuse", "zypper"],
+        _ => &[],
+    };
+    for key in aliases.iter().copied().chain(std::iter::once(base_key)) {
+        if let Some(value) = mapping.get(key) {
+            return value.to_vec();
+        }
+    }
     mapping
-        .get(base_key)
-        .or_else(|| mapping.get("all"))
+        .get("all")
         .map(|value| value.to_vec())
         .unwrap_or_default()
 }
@@ -342,7 +355,8 @@ mod tests {
             for (vendor, entry) in entries {
                 assert!(!entry.drivers.is_empty(), "{category}/{vendor} has no drivers");
                 for (name, driver) in &entry.drivers {
-                    for base in DistroBase::all() {
+                    // `Unknown` has no package manager, so an empty list is correct.
+                    for base in DistroBase::all().iter().filter(|base| **base != DistroBase::Unknown) {
                         let packages = driver.packages_for(base.id());
                         assert!(
                             !packages.is_empty(),

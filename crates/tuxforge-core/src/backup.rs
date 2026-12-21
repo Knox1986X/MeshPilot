@@ -344,6 +344,7 @@ mod tests {
         assert_eq!(record.file_count(), 0);
         assert!(!record.entries[0].existed);
 
+        std::fs::create_dir_all(paths.resolve("/etc/sysctl.d")).unwrap();
         std::fs::write(
             paths.resolve("/etc/sysctl.d/90-tuxforge-kernel.conf"),
             "vm.swappiness=10\n",

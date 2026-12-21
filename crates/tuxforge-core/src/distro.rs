@@ -227,6 +227,9 @@ fn detect_desktop(paths: &SystemPaths) -> Option<String> {
 }
 
 fn normalize_desktop(raw: &str) -> String {
+    // `XDG_CURRENT_DESKTOP` looks like `ubuntu:GNOME` or `KDE`; the last segment
+    // names the actual shell.
+    let raw = raw.rsplit(':').next().unwrap_or(raw).trim();
     let lower = raw.trim().to_ascii_lowercase();
     match lower.as_str() {
         "gnome" | "ubuntu" | "pop" | "unity" => "GNOME".into(),

@@ -76,13 +76,16 @@ pub fn benchmark_history(
     Ok(BenchmarkReport::history(&ctx.paths, kind))
 }
 
+/// One `(metric, before, after, delta)` row for the comparison table.
+pub type ComparisonRow = (String, f64, f64, Option<f64>);
+
 #[tauri::command]
 pub fn compare_benchmarks(
     state: State<'_, AppState>,
     kind: String,
     before_index: Option<usize>,
     after_index: Option<usize>,
-) -> Result<Vec<(String, f64, f64, Option<f64>)>, String> {
+) -> Result<Vec<ComparisonRow>, String> {
     let ctx = state.context()?;
     let kind = BenchmarkKind::from_id(&kind)
         .ok_or_else(|| format!("unknown benchmark '{kind}'"))?;

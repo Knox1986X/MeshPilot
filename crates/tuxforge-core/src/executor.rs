@@ -304,7 +304,7 @@ impl Executor for RealExecutor {
             stdout: String::from_utf8_lossy(&output.stdout).to_string(),
             stderr: String::from_utf8_lossy(&output.stderr).to_string(),
             dry_run: false,
-            command: display,
+            command: rendered,
         };
         if !result.success() {
             tracing::warn!(

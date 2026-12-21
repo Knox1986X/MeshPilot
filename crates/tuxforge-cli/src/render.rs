@@ -2,7 +2,8 @@
 
 use std::io::IsTerminal;
 
-use tuxforge_core::modules::{ModuleScan, Severity};
+use tuxforge_core::engine::ModuleScan;
+use tuxforge_core::modules::Severity;
 use tuxforge_core::scoring::SystemScore;
 
 fn colors_enabled() -> bool {

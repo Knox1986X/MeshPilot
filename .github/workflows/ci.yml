@@ -64,7 +64,12 @@ jobs:
               echo "<details><summary>$log</summary>"
               echo
               echo '```'
-              grep -E 'error(\[|:)|warning(\[|:)|^ *--> |^  = (note|help)' "$file" | head -150 || true
+              filtered=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" \
+                | grep -E 'error(\[|:)|warning(\[|:) |^ *--> |^  = (note|help)' | head -150 || true)
+              if [ -z "$filtered" ]; then
+                filtered=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" | tail -60)
+              fi
+              printf '%s\n' "$filtered"
               echo '```'
               echo "</details>"
             done
@@ -127,7 +132,12 @@ jobs:
             if [ -s "$file" ]; then
               echo
               echo '```'
-              grep -E 'error(\[|:)|warning(\[|:)' "$file" | head -150 || true
+              filtered=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" \
+                | grep -E 'error(\[|:)|warning(\[|:)' | head -150 || true)
+              if [ -z "$filtered" ]; then
+                filtered=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" | tail -60)
+              fi
+              printf '%s\n' "$filtered"
               echo '```'
             fi
           } > "$RUNNER_TEMP/comment.md"

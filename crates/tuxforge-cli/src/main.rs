@@ -196,7 +196,7 @@ async fn scan(
         print_score(&summary.score);
     }
     header("Findings");
-    let with_findings: Vec<&tuxforge_core::modules::ModuleScan> = summary
+    let with_findings: Vec<&tuxforge_core::engine::ModuleScan> = summary
         .modules
         .iter()
         .filter(|module| module.has_findings())

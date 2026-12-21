@@ -455,7 +455,7 @@ async fn drivers(
                 println!("  {} {}", green("✓"), change.description);
             }
             for message in &result.messages {
-                println!("  {}", dim(&message.lines().next().unwrap_or_default()));
+                println!("  {}", dim(message.lines().next().unwrap_or_default()));
             }
             if result.changes.is_empty() {
                 failures += 1;
@@ -622,7 +622,10 @@ fn info(ctx: &SystemContext, args: &Cli) -> tuxforge_core::Result<i32> {
     header("Distribution");
     println!("  {:<14} {}", "name", distro.name);
     println!("  {:<14} {} ({})", "id / base", distro.id, distro.base);
-    println!("  {:<14} {}", "version", format!("{} {}", distro.version_id, distro.codename));
+    println!(
+        "  {:<14} {} {}",
+        "version", distro.version_id, distro.codename
+    );
     println!("  {:<14} {}", "desktop", distro.desktop.clone().unwrap_or_else(|| "none".into()));
     println!("  {:<14} {}", "init", distro.init);
     println!("  {:<14} {}", "kernel", distro.kernel);
@@ -647,14 +650,11 @@ fn info(ctx: &SystemContext, args: &Cli) -> tuxforge_core::Result<i32> {
         );
     }
     println!(
-        "  {:<14} {}",
+        "  {:<14} {} {} ({})",
         "machine",
-        format!(
-            "{} {} ({})",
-            hardware.vendor,
-            hardware.product,
-            if hardware.is_laptop { "laptop" } else { "desktop" }
-        )
+        hardware.vendor,
+        hardware.product,
+        if hardware.is_laptop { "laptop" } else { "desktop" }
     );
     if let Some(battery) = hardware.battery_percent {
         println!("  {:<14} {} %", "battery", battery);
@@ -819,7 +819,7 @@ async fn run_remote(args: &Cli, hosts: &str) -> tuxforge_core::Result<i32> {
 
     let mut failures = 0;
     for host in hosts.split(',').map(|host| host.trim()).filter(|host| !host.is_empty()) {
-        header(&format!("{host}"));
+        header(host);
         let output = ctx
             .executor
             .run(

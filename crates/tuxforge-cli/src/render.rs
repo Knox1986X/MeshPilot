@@ -75,7 +75,7 @@ pub fn score_color(score: u8) -> String {
 
 pub fn header(title: &str) {
     println!("\n{}", bold(&cyan(title)));
-    println!("{}", dim(&"─".repeat(title.chars().count().max(10).min(60))));
+    println!("{}", dim(&"─".repeat(title.chars().count().clamp(10, 60))));
 }
 
 pub fn print_score(score: &SystemScore) {

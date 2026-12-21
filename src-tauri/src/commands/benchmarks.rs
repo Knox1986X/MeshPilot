@@ -4,7 +4,6 @@ use serde::Serialize;
 use tauri::State;
 
 use tuxforge_core::modules::benchmarks::system::SystemBenchModule;
-use tuxforge_core::modules::Module;
 use tuxforge_core::modules::benchmarks::{BenchmarkKind, BenchmarkReport};
 
 use crate::state::AppState;
@@ -48,13 +47,11 @@ pub async fn run_benchmark(
                 report.measurements = latest.measurements.clone();
             }
             report.machine(ctx.hardware.cpu.model.clone());
-            return Ok(BenchmarkSummary {
-                comparison: previous
-                    .as_ref()
-                    .map(|previous| report.compare(previous))
-                    .unwrap_or_default(),
-                report,
-            });
+            let comparison = previous
+                .as_ref()
+                .map(|previous| report.compare(previous))
+                .unwrap_or_default();
+            return Ok(BenchmarkSummary { comparison, report });
         }
     };
     report.label = label.unwrap_or_else(|| "manual".into());

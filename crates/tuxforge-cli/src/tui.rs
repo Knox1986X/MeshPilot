@@ -336,7 +336,7 @@ fn module_list(frame: &mut Frame, area: Rect, app: &mut App) {
                     Style::default().fg(color),
                 ),
                 Span::styled(
-                    format!("{}", truncate(module.category.id(), 13)),
+                    truncate(module.category.id(), 13).to_string(),
                     Style::default().fg(Color::DarkGray),
                 ),
             ]))

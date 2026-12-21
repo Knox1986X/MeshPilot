@@ -1,0 +1,469 @@
+# TuxForge driver database.
+#
+# Keyed by PCI/USB vendor id, grouped by device category. The driver manager
+# merges this database with the sysfs scan: vendor id -> category entry ->
+# optional device id override -> driver recommendation.
+#
+# `packages` uses the same keys as package_map.yaml (debian/arch/rhel/suse/all).
+
+gpu:
+  nvidia:
+    name: NVIDIA Corporation
+    vendor_id: "10de"
+    default_driver: nvidia
+    drivers:
+      nvidia:
+        type: proprietary
+        performance: best
+        features: [vulkan, cuda, nvenc, nvdec, rtx, wayland, dlss]
+        packages:
+          debian: nvidia-driver
+          arch: nvidia
+          rhel: akmod-nvidia
+          suse: nvidia-video-G06
+        notes: Best gaming/compute performance. Needs DKMS or prebuilt kmods after every kernel update.
+      nouveau:
+        type: opensource
+        performance: basic
+        features: [basic_3d, wayland]
+        packages:
+          all: mesa
+        notes: In-kernel driver. Works out of the box but no reclocking on modern cards, so 3D is very slow.
+      nvidia_open:
+        type: opensource
+        performance: good
+        features: [vulkan, cuda, nvenc, wayland]
+        packages:
+          debian: nvidia-driver
+          arch: nvidia-open
+          rhel: akmod-nvidia-open
+          suse: nvidia-open-driver-G06-signed-kmp
+        notes: NVIDIA's kernel modules with an open licence; performance matches the proprietary module.
+    devices:
+      "2786": { name: "GeForce RTX 4070", driver: nvidia }
+      "2484": { name: "GeForce RTX 3070", driver: nvidia }
+      "2504": { name: "GeForce RTX 3060", driver: nvidia }
+      "1f02": { name: "GeForce RTX 2070", driver: nvidia }
+      "1c82": { name: "GeForce GTX 1050 Ti", driver: nvidia }
+      "1b80": { name: "GeForce GTX 1080", driver: nvidia }
+      "0a20": { name: "GeForce GT 220 (legacy)", driver: nouveau }
+      "1d81": { name: "GeForce GTX 1650 (mobile)", driver: nvidia }
+
+  amd:
+    name: Advanced Micro Devices
+    vendor_id: "1002"
+    default_driver: amdgpu
+    drivers:
+      amdgpu:
+        type: opensource
+        performance: best
+        features: [vulkan, vaapi, opencl_via_rocm, wayland, freesync]
+        packages:
+          debian: [mesa-vulkan-drivers, libvulkan1, mesa-va-drivers]
+          arch: [mesa, vulkan-radeon, libva-mesa-driver]
+          rhel: [mesa-vulkan-drivers, mesa-dri-drivers]
+          suse: [Mesa, libvulkan1]
+        notes: Mainline kernel driver; Mesa RADV is the recommended Vulkan stack.
+      amdgpu-pro:
+        type: proprietary
+        performance: good
+        features: [opencl, vulkan, vaapi]
+        packages:
+          debian: amdgpu-pro
+          arch: opencl-amd
+          rhel: amdgpu-pro
+          suse: amdgpu-pro
+        notes: Only needed for OpenCL/CUDA-on-AMD work; Mesa is faster for games.
+      radeon:
+        type: opensource
+        performance: basic
+        features: [basic_3d]
+        packages:
+          all: mesa
+        notes: Legacy driver for GCN1/GCN2 and older cards.
+    devices:
+      "73df": { name: "Navi 22 [Radeon RX 6700 XT]", driver: amdgpu }
+      "73bf": { name: "Navi 21 [Radeon RX 6800/6900]", driver: amdgpu }
+      "1638": { name: "Renoir [Radeon Vega Series]", driver: amdgpu }
+      "15d8": { name: "Picasso/Raven [Radeon Vega]", driver: amdgpu }
+      "67df": { name: "Polaris 10 [Radeon RX 480]", driver: amdgpu }
+
+  intel:
+    name: Intel Corporation
+    vendor_id: "8086"
+    default_driver: i915
+    drivers:
+      i915:
+        type: opensource
+        performance: best
+        features: [vulkan, vaapi, quicksync, wayland]
+        packages:
+          debian: [intel-media-va-driver, mesa-vulkan-drivers, intel-gpu-tools]
+          arch: [intel-media-driver, vulkan-intel, intel-gpu-tools]
+          rhel: [intel-media-driver, mesa-vulkan-drivers, intel-gpu-tools]
+          suse: [intel-media-driver, libvulkan_intel, intel-gpu-tools]
+        notes: Enable GuC/HuC firmware (i915.enable_guc=3) for VA-API and power saving.
+      xe:
+        type: opensource
+        performance: best
+        features: [vulkan, vaapi, wayland]
+        packages:
+          all: mesa
+        notes: New driver for Arc / Meteor Lake / Lunar Lake GPUs.
+    devices:
+      "46a6": { name: "Alder Lake-P GT2 [Iris Xe]", driver: i915 }
+      "9a49": { name: "TigerLake-LP GT2 [Iris Xe]", driver: i915 }
+      "56a0": { name: "DG2 [Arc A770]", driver: i915 }
+      "7d55": { name: "Meteor Lake-P [Intel Arc]", driver: xe }
+      "3e9b": { name: "CoffeeLake-H GT2 [UHD 630]", driver: i915 }
+
+wifi:
+  intel:
+    name: Intel Corporation
+    vendor_id: "8086"
+    default_driver: iwlwifi
+    drivers:
+      iwlwifi:
+        type: opensource
+        performance: best
+        features: [wifi6, wifi6e, bluetooth_coex]
+        packages:
+          all: linux-firmware
+        firmware:
+          debian: firmware-iwlwifi
+          arch: linux-firmware
+          rhel: linux-firmware
+          suse: kernel-firmware-iwlwifi
+        notes: In-kernel; missing firmware is the usual cause of "no Wi-Fi".
+    devices:
+      "2723": { name: "Wi-Fi 6 AX210/AX211", driver: iwlwifi }
+      "51f0": { name: "Alder Lake-P PCH CNVi WiFi", driver: iwlwifi }
+      "a0f0": { name: "Wi-Fi 6 AX201", driver: iwlwifi }
+      "24fd": { name: "Wireless 8265 / 8275", driver: iwlwifi }
+
+  broadcom:
+    name: Broadcom Inc.
+    vendor_id: "14e4"
+    default_driver: wl
+    drivers:
+      wl:
+        type: proprietary
+        performance: good
+        features: [wifi5, monitor_mode]
+        packages:
+          debian: broadcom-sta-dkms
+          arch: broadcom-wl-dkms
+          rhel: broadcom-wl
+          suse: broadcom-wl
+        notes: DKMS module; needs kernel headers and rebuilding after kernel upgrades.
+      b43:
+        type: opensource
+        performance: basic
+        features: [wifi4]
+        packages:
+          debian: firmware-b43-installer
+          arch: b43-firmware
+          rhel: b43-firmware
+          suse: b43-firmware
+        notes: Reverse-engineered driver for older 802.11g chips.
+    devices:
+      "43b1": { name: "BCM4352 802.11ac", driver: wl }
+      "4365": { name: "BCM43142 802.11b/g/n", driver: wl }
+      "4353": { name: "BCM43224 802.11a/b/g/n", driver: b43 }
+      "4727": { name: "BCM4313 802.11b/g/n", driver: b43 }
+
+  realtek:
+    name: Realtek Semiconductor
+    vendor_id: "10ec"
+    default_driver: rtw89
+    drivers:
+      rtw89:
+        type: opensource
+        performance: good
+        features: [wifi6]
+        packages:
+          all: linux-firmware
+        firmware:
+          debian: firmware-realtek
+          arch: linux-firmware
+          rhel: linux-firmware
+          suse: kernel-firmware-realtek
+        notes: In-kernel since 5.16; needs up-to-date linux-firmware.
+      rtw88:
+        type: opensource
+        performance: good
+        features: [wifi5]
+        packages:
+          all: linux-firmware
+        firmware:
+          debian: firmware-realtek
+          arch: linux-firmware
+          rhel: linux-firmware
+          suse: kernel-firmware-realtek
+        notes: In-kernel since 5.2 for RTL8821CE/8822BE class chips.
+      r8188eu:
+        type: opensource
+        performance: basic
+        features: [wifi4]
+        packages:
+          debian: r8188eu-dkms
+          arch: rtl8188eu-dkms
+          rhel: r8188eu
+          suse: r8188eu-kmp
+        notes: Out-of-tree DKMS driver for very cheap USB dongles.
+    devices:
+      "c822": { name: "RTL8822CE 802.11ac", driver: rtw88 }
+      "b852": { name: "RTL8852BE 802.11ax", driver: rtw89 }
+      "c821": { name: "RTL8821CE 802.11ac", driver: rtw88 }
+      "8179": { name: "RTL8188EE 802.11b/g/n", driver: rtw88 }
+
+  mediatek:
+    name: MediaTek
+    vendor_id: "14c3"
+    default_driver: mt7921e
+    drivers:
+      mt76:
+        type: opensource
+        performance: good
+        features: [wifi6, bluetooth_coex]
+        packages:
+          all: linux-firmware
+        firmware:
+          debian: firmware-mediatek
+          arch: linux-firmware
+          rhel: linux-firmware
+          suse: kernel-firmware-mediatek
+        notes: mt76 family; firmware must be present for mt7921/mt7922 chips.
+    devices:
+      "7961": { name: "MT7921 802.11ax", driver: mt7921e }
+      "7922": { name: "MT7922 802.11ax", driver: mt7922e }
+      "0608": { name: "MT7921K 802.11ax", driver: mt7921e }
+
+bluetooth:
+  intel:
+    name: Intel Corporation
+    vendor_id: "8087"
+    default_driver: btintel
+    drivers:
+      btintel:
+        type: opensource
+        performance: best
+        features: [bt5, le_audio]
+        packages:
+          all: bluez
+        firmware:
+          debian: firmware-iwlwifi
+          arch: linux-firmware
+          rhel: linux-firmware
+          suse: kernel-firmware
+        notes: Firmware ships inside linux-firmware; LE Audio needs PipeWire >= 1.2.
+    devices:
+      "0026": { name: "AX201 Bluetooth", driver: btintel }
+      "0032": { name: "AX211 Bluetooth", driver: btintel }
+
+  broadcom:
+    name: Broadcom Inc.
+    vendor_id: "0a5c"
+    default_driver: btbcm
+    drivers:
+      btbcm:
+        type: opensource
+        performance: good
+        features: [bt4]
+        packages:
+          all: bluez
+        notes: Shares firmware with the Wi-Fi chip.
+    devices:
+      "21e8": { name: "BCM43142 Bluetooth 4.0", driver: btbcm }
+
+  realtek:
+    name: Realtek Semiconductor
+    vendor_id: "0bda"
+    default_driver: btrtl
+    drivers:
+      btrtl:
+        type: opensource
+        performance: good
+        features: [bt5]
+        packages:
+          all: bluez
+        notes: RTL8822/RTL8852 combo chips.
+    devices:
+      "b00c": { name: "RTL8822CE Bluetooth", driver: btrtl }
+
+audio:
+  intel:
+    name: Intel Corporation
+    vendor_id: "8086"
+    default_driver: snd_hda_intel
+    drivers:
+      snd_hda_intel:
+        type: opensource
+        performance: best
+        features: [hda, hdmi_audio]
+        packages:
+          all: alsa-utils
+        notes: Legacy HDA path.
+      sof:
+        type: opensource
+        performance: best
+        features: [sof, dsp, hdmi_audio]
+        packages:
+          debian: firmware-sof-signed
+          arch: sof-firmware
+          rhel: alsa-sof-firmware
+          suse: sof-firmware
+        notes: Required on many 2019+ laptops (Ice Lake and newer) for working speakers/mic.
+
+  amd:
+    name: Advanced Micro Devices
+    vendor_id: "1022"
+    default_driver: snd_hda_intel
+    drivers:
+      snd_hda_intel:
+        type: opensource
+        performance: best
+        features: [hda, hdmi_audio]
+        packages:
+          all: alsa-utils
+
+  realtek:
+    name: Realtek Semiconductor (HDA codec)
+    vendor_id: "10ec"
+    default_driver: snd_hda_intel
+    drivers:
+      snd_hda_intel:
+        type: opensource
+        performance: best
+        features: [hda]
+        packages:
+          all: alsa-utils
+        notes: ALC2xx/ALC4xx/ALC1xxx codecs; quirks may be needed for laptops.
+
+fingerprint:
+  goodix:
+    name: Goodix
+    vendor_id: "27c6"
+    default_driver: libfprint
+    drivers:
+      libfprint:
+        type: opensource
+        performance: best
+        features: [fprintd, pam]
+        packages:
+          debian: [libfprint-2-2, fprintd]
+          arch: [libfprint, fprintd]
+          rhel: fprintd
+          suse: libfprint-2-tod1
+        notes: Many Goodix sensors still need the libfprint-tod fork.
+
+  elan:
+    name: ELAN Microelectronics
+    vendor_id: "04f3"
+    default_driver: libfprint
+    drivers:
+      libfprint:
+        type: opensource
+        performance: best
+        features: [fprintd]
+        packages:
+          debian: [libfprint-2-2, fprintd]
+          arch: [libfprint, fprintd]
+          rhel: fprintd
+          suse: libfprint-2-tod1
+
+  synaptics:
+    name: Synaptics
+    vendor_id: "06cb"
+    default_driver: libfprint
+    drivers:
+      libfprint:
+        type: opensource
+        performance: good
+        features: [fprintd]
+        packages:
+          debian: [libfprint-2-2, fprintd]
+          arch: [libfprint, fprintd]
+          rhel: fprintd
+          suse: libfprint-2-tod1
+
+printer:
+  hp:
+    name: HP
+    vendor_id: "03f0"
+    default_driver: hplip
+    drivers:
+      hplip:
+        type: opensource
+        performance: best
+        features: [cups, scanning, ink_level]
+        packages:
+          debian: [hplip, printer-driver-hpcups]
+          arch: hplip
+          rhel: hplip
+          suse: hplip
+  brother:
+    name: Brother
+    vendor_id: "04f9"
+    default_driver: brlaser
+    drivers:
+      brlaser:
+        type: opensource
+        performance: good
+        features: [cups]
+        packages:
+          debian: printer-driver-brlaser
+          arch: brlaser
+          rhel: brlaser
+          suse: brlaser
+  canon:
+    name: Canon
+    vendor_id: "04a9"
+    default_driver: cnijfilter
+    drivers:
+      cnijfilter:
+        type: proprietary
+        performance: good
+        features: [cups]
+        packages:
+          debian: printer-driver-cnijfilter
+          arch: cnijfilter2
+          rhel: cnijfilter2
+          suse: cnijfilter2
+  epson:
+    name: Epson
+    vendor_id: "04b8"
+    default_driver: epson-inkjet
+    drivers:
+      epson-inkjet:
+        type: opensource
+        performance: good
+        features: [cups]
+        packages:
+          all: cups-filters
+
+storage:
+  intel:
+    name: Intel Corporation
+    vendor_id: "8086"
+    default_driver: nvme
+    drivers:
+      nvme:
+        type: opensource
+        performance: best
+        features: [trim, nvme]
+        packages:
+          all: smartmontools
+        notes: TRIM is enabled with fstrim.timer or the `discard` mount option.
+  samsung:
+    name: Samsung Electronics
+    vendor_id: "144d"
+    default_driver: nvme
+    drivers:
+      nvme:
+        type: opensource
+        performance: best
+        features: [trim, nvme, health]
+        packages:
+          all: smartmontools
+        notes: Check NVMe wear with `smartctl -a /dev/nvme0`.

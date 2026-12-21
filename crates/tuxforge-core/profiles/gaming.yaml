@@ -1,0 +1,47 @@
+name: Gaming Desktop
+description: Maximum sustained performance for games — performance governor,
+  low swappiness, BBR, GameMode/MangoHud/Proton-GE, Vulkan and 32-bit libraries.
+modules:
+  kernel:
+    enabled: true
+    preset: performance
+    extra:
+      vm.max_map_count: 1048576
+  cpu:
+    enabled: true
+    governor: performance
+  memory:
+    enabled: true
+    swappiness: 10
+  zram:
+    enabled: true
+    percent: 25
+  # High risk (proprietary driver swap), so it stays opt-in: run
+  # `tuxforge apply gpu` when you have decided which driver you want.
+  gpu:
+    enabled: false
+    install_drivers: true
+    vulkan: true
+    multilib: true
+  gaming:
+    enabled: true
+    gamemode: true
+    mangohud: true
+    proton_ge: true
+  stack:
+    enabled: true
+    preset: network
+  disk:
+    enabled: true
+    scheduler: none
+  codecs:
+    enabled: true
+    vaapi: true
+  cleanup:
+    enabled: true
+  services:
+    enabled: true
+    disable_bloat: true
+  custom_kernel:
+    enabled: false
+    kernel: xanmod

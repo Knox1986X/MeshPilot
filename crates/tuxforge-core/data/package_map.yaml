@@ -1,0 +1,600 @@
+# TuxForge package map.
+#
+# Modules never hard-code package names: they ask for a logical key and this file
+# resolves it for the detected distribution base.
+#
+#   debian -> Debian, Ubuntu, Mint, Pop!_OS, Zorin, Kali, ...
+#   rhel   -> Fedora, RHEL, CentOS, Rocky, AlmaLinux, ...
+#   arch   -> Arch, Manjaro, EndeavourOS, CachyOS, Garuda, ...
+#   suse   -> openSUSE Leap/Tumbleweed, SLES, ...
+#
+# Every key MUST resolve for all four bases — `cargo test` enforces it.
+# `all` works as a fallback when the package name is identical everywhere.
+
+# ---------------------------------------------------------------- build / base
+build_tools:
+  debian: build-essential
+  arch: base-devel
+  rhel: gcc
+  suse: gcc
+  note: Compilers needed for DKMS modules.
+
+git:
+  all: git
+
+curl:
+  all: curl
+
+htop:
+  all: htop
+
+# --------------------------------------------------------------------- drivers
+nvidia_driver:
+  debian: nvidia-driver
+  arch: nvidia
+  rhel: akmod-nvidia
+  suse: nvidia-video-G06
+  note: Proprietary NVIDIA driver; pulls in kernel modules via DKMS/kmods.
+
+nvidia_dkms:
+  debian: nvidia-dkms
+  arch: nvidia-dkms
+  rhel: akmod-nvidia
+  suse: nvidia-video-G06
+
+nvidia_utils:
+  debian: nvidia-settings
+  arch: nvidia-settings
+  rhel: nvidia-settings
+  suse: nvidia-settings
+
+nvidia_32bit:
+  debian: [libnvidia-gl-550, nvidia-driver-libs]
+  arch: [lib32-nvidia-utils, lib32-opencl-nvidia]
+  rhel: [xorg-x11-drv-nvidia-libs.i686]
+  suse: nvidia-video-G06-32bit
+  note: 32-bit libraries required by Steam/Proton.
+
+mesa:
+  debian: mesa-utils
+  arch: mesa
+  rhel: mesa-dri-drivers
+  suse: Mesa
+
+vulkan:
+  debian: [mesa-vulkan-drivers, libvulkan1, vulkan-tools]
+  arch: [vulkan-radeon, vulkan-intel, vulkan-tools]
+  rhel: [mesa-vulkan-drivers, vulkan-tools]
+  suse: [libvulkan1, vulkan-tools]
+
+vulkan_32bit:
+  debian: [libvulkan1:i386, mesa-vulkan-drivers:i386]
+  arch: [lib32-vulkan-radeon, lib32-vulkan-intel]
+  rhel: mesa-vulkan-drivers.i686
+  suse: libvulkan1-32bit
+
+vaapi:
+  debian: [intel-media-va-driver, vainfo]
+  arch: [intel-media-driver, libva-utils]
+  rhel: [intel-media-driver, libva-utils]
+  suse: [intel-media-driver, libva-utils]
+
+rocm:
+  debian: rocm-opencl-runtime
+  arch: [rocm-opencl-runtime, rocminfo]
+  rhel: rocm-opencl
+  suse: rocm-opencl
+
+amd_pro:
+  debian: amdgpu-pro
+  arch: opencl-amd
+  rhel: amdgpu-pro
+  suse: amdgpu-pro
+
+linux_firmware:
+  debian: [linux-firmware, firmware-linux]
+  arch: linux-firmware
+  rhel: linux-firmware
+  suse: kernel-firmware
+
+iwlwifi_firmware:
+  debian: firmware-iwlwifi
+  arch: linux-firmware
+  rhel: linux-firmware
+  suse: kernel-firmware-iwlwifi
+
+broadcom_wl:
+  debian: broadcom-sta-dkms
+  arch: broadcom-wl-dkms
+  rhel: broadcom-wl
+  suse: broadcom-wl
+  note: Proprietary Broadcom STA driver (wl).
+
+broadcom_firmware:
+  debian: firmware-brcm80211
+  arch: linux-firmware
+  rhel: linux-firmware
+  suse: kernel-firmware-brcm
+
+realtek_firmware:
+  debian: firmware-realtek
+  arch: linux-firmware
+  rhel: linux-firmware
+  suse: kernel-firmware-realtek
+
+rtw88_dkms:
+  debian: rtw88-dkms
+  arch: rtw88-dkms
+  rhel: rtw88
+  suse: rtw88-kmp
+
+rtw89_dkms:
+  debian: rtw89-dkms
+  arch: rtw89-dkms
+  rhel: rtw89
+  suse: rtw89-kmp
+
+mediatek_firmware:
+  debian: firmware-mediatek
+  arch: linux-firmware
+  rhel: linux-firmware
+  suse: kernel-firmware-mediatek
+
+bluez:
+  debian: bluez
+  arch: bluez
+  rhel: bluez
+  suse: bluez
+
+bluez_utils:
+  debian: [bluez-tools, pulseaudio-module-bluetooth]
+  arch: [bluez-utils]
+  rhel: [bluez-tools]
+  suse: [bluez-tools]
+
+pipewire:
+  debian: [pipewire, pipewire-pulse, wireplumber]
+  arch: [pipewire, pipewire-pulse, wireplumber]
+  rhel: [pipewire, pipewire-pulseaudio, wireplumber]
+  suse: [pipewire, pipewire-pulseaudio, wireplumber]
+
+pipewire_codecs:
+  debian: [libspa-0.2-bluetooth, libfreeaptx0]
+  arch: [libfreeaptx, pipewire-codec-aptx]
+  rhel: [pipewire-codec-aptx]
+  suse: [pipewire-libjack-0_3, libfreeaptx0]
+
+alsa_utils:
+  debian: alsa-utils
+  arch: alsa-utils
+  rhel: alsa-utils
+  suse: alsa-utils
+
+sof_firmware:
+  debian: [firmware-sof-signed, alsa-ucm-conf]
+  arch: [sof-firmware, alsa-ucm-conf]
+  rhel: [alsa-sof-firmware, alsa-ucm]
+  suse: [sof-firmware, alsa-ucm-conf]
+
+cups:
+  debian: [cups, printer-driver-all]
+  arch: [cups, cups-pdf]
+  rhel: [cups, cups-filters]
+  suse: [cups, cups-filters]
+
+hplip:
+  debian: hplip
+  arch: hplip
+  rhel: hplip
+  suse: hplip
+
+brscan:
+  debian: [printer-driver-brlaser]
+  arch: [brlaser]
+  rhel: [brlaser]
+  suse: [brlaser]
+
+sane:
+  debian: [sane-utils, libsane1]
+  arch: [sane]
+  rhel: [sane-backends]
+  suse: [sane-backends]
+
+v4l_utils:
+  debian: [v4l-utils, libcamera-tools]
+  arch: [v4l-utils, libcamera-tools]
+  rhel: [v4l-utils, libcamera-tools]
+  suse: [v4l-utils, libcamera-tools]
+
+libfprint:
+  debian: [libfprint-2-2, fprintd]
+  arch: [libfprint, fprintd]
+  rhel: [fprintd, fprintd-pam]
+  suse: [libfprint-2-tod1, fprintd]
+
+libinput:
+  debian: [libinput-tools, xserver-xorg-input-libinput]
+  arch: [libinput]
+  rhel: [libinput-utils]
+  suse: [libinput-tools]
+
+bolt:
+  debian: bolt
+  arch: bolt
+  rhel: bolt
+  suse: boltd
+
+fwupd:
+  debian: fwupd
+  arch: fwupd
+  rhel: fwupd
+  suse: fwupd
+
+# ------------------------------------------------------------------ performance
+zram_tools:
+  debian: zram-tools
+  arch: zram-generator
+  rhel: zram-generator
+  suse: zram-generator
+
+preload:
+  debian: preload
+  arch: preload
+  rhel: preload
+  suse: preload
+
+earlyoom:
+  debian: earlyoom
+  arch: earlyoom
+  rhel: earlyoom
+  suse: earlyoom
+
+tlp:
+  debian: tlp
+  arch: tlp
+  rhel: tlp
+  suse: tlp
+
+tlp_rdw:
+  debian: tlp-rdw
+  arch: tlp-rdw
+  rhel: tlp-rdw
+  suse: tlp-rdw
+
+thermald:
+  debian: thermald
+  arch: thermald
+  rhel: thermald
+  suse: thermald
+
+auto_cpufreq:
+  debian: auto-cpufreq
+  arch: auto-cpufreq
+  rhel: auto-cpufreq
+  suse: auto-cpufreq
+
+power_profiles_daemon:
+  debian: power-profiles-daemon
+  arch: power-profiles-daemon
+  rhel: power-profiles-daemon
+  suse: power-profiles-daemon
+
+gamemode:
+  debian: gamemode
+  arch: gamemode
+  rhel: gamemode
+  suse: gamemode
+
+mangohud:
+  debian: mangohud
+  arch: mangohud
+  rhel: mangohud
+  suse: mangohud
+
+steam:
+  debian: steam-installer
+  arch: steam
+  rhel: steam
+  suse: steam
+
+governor_tools:
+  debian: cpufrequtils
+  arch: cpupower
+  rhel: kernel-tools
+  suse: cpupower
+
+# --------------------------------------------------------------------- network
+ufw:
+  debian: ufw
+  arch: ufw
+  rhel: ufw
+  suse: ufw
+
+firewalld:
+  debian: firewalld
+  arch: firewalld
+  rhel: firewalld
+  suse: firewalld
+
+nftables:
+  debian: nftables
+  arch: nftables
+  rhel: nftables
+  suse: nftables
+
+wireguard:
+  debian: wireguard
+  arch: wireguard-tools
+  rhel: wireguard-tools
+  suse: wireguard-tools
+
+openvpn:
+  debian: openvpn
+  arch: openvpn
+  rhel: openvpn
+  suse: openvpn
+
+avahi:
+  debian: [avahi-daemon, libnss-mdns]
+  arch: [avahi, nss-mdns]
+  rhel: [avahi, nss-mdns]
+  suse: [avahi, nss-mdns]
+
+zapret:
+  debian: zapret
+  arch: zapret
+  rhel: zapret
+  suse: zapret
+  note: DPI-bypass toolkit; installed from source when the distro has no package.
+
+networkmanager:
+  debian: network-manager
+  arch: networkmanager
+  rhel: NetworkManager
+  suse: NetworkManager
+
+iw:
+  debian: iw
+  arch: iw
+  rhel: iw
+  suse: iw
+
+# -------------------------------------------------------------------- security
+apparmor:
+  debian: [apparmor, apparmor-utils]
+  arch: [apparmor, apparmor-utils]
+  rhel: [apparmor, apparmor-utils]
+  suse: [apparmor, apparmor-utils]
+
+auditd:
+  debian: auditd
+  arch: audit
+  rhel: audit
+  suse: audit
+
+rkhunter:
+  debian: rkhunter
+  arch: rkhunter
+  rhel: rkhunter
+  suse: rkhunter
+
+chkrootkit:
+  debian: chkrootkit
+  arch: chkrootkit
+  rhel: chkrootkit
+  suse: chkrootkit
+
+firejail:
+  debian: firejail
+  arch: firejail
+  rhel: firejail
+  suse: firejail
+
+bubblewrap:
+  debian: bubblewrap
+  arch: bubblewrap
+  rhel: bubblewrap
+  suse: bubblewrap
+
+lynis:
+  debian: lynis
+  arch: lynis
+  rhel: lynis
+  suse: lynis
+
+# ----------------------------------------------------------------- maintenance
+smartmontools:
+  debian: smartmontools
+  arch: smartmontools
+  rhel: smartmontools
+  suse: smartmontools
+
+unattended_upgrades:
+  debian: unattended-upgrades
+  arch: unattended-upgrades
+  rhel: dnf-automatic
+  suse: zypper-auto-update
+
+needrestart:
+  debian: needrestart
+  arch: needrestart
+  rhel: needrestart
+  suse: needrestart
+
+# -------------------------------------------------------------------- software
+flatpak:
+  debian: flatpak
+  arch: flatpak
+  rhel: flatpak
+  suse: flatpak
+
+codecs:
+  debian: [ubuntu-restricted-extras, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, ffmpeg]
+  arch: [gst-plugins-bad, gst-plugins-ugly, ffmpeg]
+  rhel: [gstreamer1-plugins-bad-free, gstreamer1-plugins-ugly-free, ffmpeg]
+  suse: [gstreamer-plugins-bad, gstreamer-plugins-ugly, ffmpeg]
+
+firefox:
+  debian: firefox
+  arch: firefox
+  rhel: firefox
+  suse: MozillaFirefox
+
+zsh:
+  debian: zsh
+  arch: zsh
+  rhel: zsh
+  suse: zsh
+
+starship:
+  debian: starship
+  arch: starship
+  rhel: starship
+  suse: starship
+
+fzf:
+  debian: fzf
+  arch: fzf
+  rhel: fzf
+  suse: fzf
+
+bat:
+  debian: bat
+  arch: bat
+  rhel: bat
+  suse: bat
+
+eza:
+  debian: eza
+  arch: eza
+  rhel: eza
+  suse: eza
+
+ripgrep:
+  debian: ripgrep
+  arch: ripgrep
+  rhel: ripgrep
+  suse: ripgrep
+
+tmux:
+  debian: tmux
+  arch: tmux
+  rhel: tmux
+  suse: tmux
+
+neovim:
+  debian: neovim
+  arch: neovim
+  rhel: neovim
+  suse: neovim
+
+docker:
+  debian: docker.io
+  arch: docker
+  rhel: moby-engine
+  suse: docker
+
+podman:
+  debian: podman
+  arch: podman
+  rhel: podman
+  suse: podman
+
+docker_compose:
+  debian: docker-compose
+  arch: docker-compose
+  rhel: docker-compose
+  suse: docker-compose
+
+nodejs:
+  debian: nodejs
+  arch: nodejs
+  rhel: nodejs
+  suse: nodejs20
+
+python:
+  debian: python3
+  arch: python
+  rhel: python3
+  suse: python3
+
+rust:
+  debian: rustc
+  arch: rust
+  rhel: rust
+  suse: rust
+
+golang:
+  debian: golang
+  arch: go
+  rhel: golang
+  suse: go
+
+# ----------------------------------------------------------------- integrations
+rclone:
+  debian: rclone
+  arch: rclone
+  rhel: rclone
+  suse: rclone
+
+smbclient:
+  debian: smbclient
+  arch: smbclient
+  rhel: samba-client
+  suse: samba-client
+
+nfs_utils:
+  debian: nfs-common
+  arch: nfs-utils
+  rhel: nfs-utils
+  suse: nfs-client
+
+kdeconnect:
+  debian: kdeconnect
+  arch: kdeconnect
+  rhel: kdeconnectd
+  suse: kdeconnect-kde
+
+gsconnect:
+  debian: gnome-shell-extension-gsconnect
+  arch: gnome-shell-extensions
+  rhel: gnome-extensions-app
+  suse: gnome-shell-extensions
+
+# --------------------------------------------------------------- virtualization
+qemu:
+  debian: [qemu-system-x86, qemu-utils]
+  arch: [qemu-full]
+  rhel: [qemu-kvm, qemu-img]
+  suse: [qemu-x86, qemu-tools]
+
+libvirt:
+  debian: [libvirt-daemon-system, virtinst]
+  arch: [libvirt, virt-install]
+  rhel: [libvirt, virt-install]
+  suse: [libvirt, virt-install]
+
+guest_tools:
+  debian: [qemu-guest-agent, spice-vdagent]
+  arch: [qemu-guest-agent, spice-vdagent]
+  rhel: [qemu-guest-agent, spice-vdagent]
+  suse: [qemu-guest-agent, spice-vdagent]
+
+# ---------------------------------------------------------------------- desktop
+fonts:
+  debian: [fonts-inter, fonts-jetbrains-mono, fonts-noto-color-emoji]
+  arch: [ttf-inter, ttf-jetbrains-mono, noto-fonts-emoji]
+  rhel: [rsms-inter-fonts, jetbrains-mono-fonts, google-noto-emoji-fonts]
+  suse: [inter-fonts, jetbrains-mono-fonts, noto-coloremoji-fonts]
+
+papirus_icons:
+  debian: papirus-icon-theme
+  arch: papirus-icon-theme
+  rhel: papirus-icon-theme
+  suse: papirus-icon-theme
+
+kvantum:
+  debian: qt5-style-kvantum
+  arch: kvantum
+  rhel: kvantum
+  suse: kvantum-manager

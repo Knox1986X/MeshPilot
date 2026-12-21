@@ -1,0 +1,120 @@
+# Services that are commonly installed but unused.
+#
+# TuxForge never disables a service blindly: `keep_if` describes the condition
+# under which the service must stay enabled, and `safe_to_disable` records how
+# confident we are. Anything not listed here is never touched.
+
+services:
+  - name: cups
+    description: Printing service
+    safe_to_disable: true
+    keep_if: no-printer
+    reason: Disable only when no printer is configured.
+
+  - name: cups-browsed
+    description: Network printer auto-discovery
+    safe_to_disable: true
+    keep_if: network-printer
+    reason: Frequently exploited (CVE-2024-47176 family) and not needed for local printing.
+
+  - name: avahi-daemon
+    description: mDNS/DNS-SD responder
+    safe_to_disable: true
+    keep_if: mdns-needed
+    reason: Only needed for network printers, Chromecasts and .local hostnames.
+
+  - name: bluetooth
+    description: Bluetooth stack
+    safe_to_disable: true
+    keep_if: has-bluetooth-hardware
+    reason: Saves a little power and one attack surface on desktops without adapters.
+
+  - name: ModemManager
+    description: Mobile broadband manager
+    safe_to_disable: true
+    keep_if: has-wwan
+    reason: Useless without a WWAN modem but known to probe serial ports.
+
+  - name: snapd
+    description: Snap daemon
+    safe_to_disable: true
+    keep_if: snaps-installed
+    reason: Pulls a lot of I/O and RAM; not needed if you never install snaps.
+
+  - name: packagekit
+    description: PackageKit abstraction daemon
+    safe_to_disable: false
+    keep_if: always
+    reason: Required by GNOME Software / Discover; keep enabled on desktops.
+
+  - name: whoopsie
+    description: Ubuntu error reporting
+    safe_to_disable: true
+    keep_if: telemetry-wanted
+    reason: Uploads crash reports; disable for privacy.
+
+  - name: apport
+    description: Crash report collection
+    safe_to_disable: true
+    keep_if: telemetry-wanted
+    reason: Same as whoopsie; also writes to disk on every crash.
+
+  - name: kerneloops
+    description: Kernel oops reporter
+    safe_to_disable: true
+    keep_if: telemetry-wanted
+    reason: Uploads kernel oopses to kerneloops.org.
+
+  - name: rsyslog
+    description: Classic syslog daemon
+    safe_to_disable: true
+    keep_if: journald-only
+    reason: Redundant when systemd-journald already stores logs.
+
+  - name: speech-dispatcher
+    description: Text-to-speech daemon
+    safe_to_disable: true
+    keep_if: accessibility-orca
+    reason: Starts on boot even if you never use screen reading.
+
+  - name: fwupd
+    description: Firmware update daemon
+    safe_to_disable: false
+    keep_if: always
+    reason: Needed for firmware updates and security fixes; keep enabled.
+
+  - name: NetworkManager-wait-online
+    description: Boot-time network wait
+    safe_to_disable: true
+    keep_if: network-at-boot
+    reason: Adds up to 30 s to boot on machines that do not need the network early.
+
+  - name: systemd-networkd-wait-online
+    description: Boot-time network wait (networkd)
+    safe_to_disable: true
+    keep_if: network-at-boot
+    reason: Same as above for systemd-networkd setups.
+
+  - name: man-db
+    description: Man page indexer
+    safe_to_disable: false
+    keep_if: always
+    reason: Runs as a timer; negligible cost, useful functionality.
+
+  - name: tracker-miner-fs
+    description: GNOME file indexer
+    safe_to_disable: true
+    keep_if: file-search-needed
+    reason: Heavy on spinning disks and large home directories.
+
+  - name: tracker-miner-rss
+    description: GNOME RSS indexer
+    safe_to_disable: true
+    keep_if: file-search-needed
+    reason: Almost never useful.
+
+  - name: evolution-addressbook-factory
+    description: Evolution data server factory
+    safe_to_disable: true
+    keep_if: evolution-installed
+    reason: Spawned on login if Evolution/Online accounts are installed.

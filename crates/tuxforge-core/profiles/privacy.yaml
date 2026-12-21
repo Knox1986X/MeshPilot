@@ -1,0 +1,30 @@
+name: Privacy
+description: >-
+  Telemetry-free preset: hosts blocklist, MAC address randomisation, DNS over
+  TLS/HTTPS where available, hardened browser defaults and no crash reporting.
+modules:
+  hardening:
+    enabled: true
+  privacy:
+    enabled: true
+    hosts_blocklist: true
+    mac_randomization: true
+    disable_telemetry: true
+  dns:
+    enabled: true
+    encrypted: true
+  firewall:
+    enabled: true
+    backend: auto
+  sandbox:
+    enabled: true
+    firejail: true
+  browser:
+    enabled: true
+    hardened: true
+  cleanup:
+    enabled: true
+    journal_days: 7
+  services:
+    enabled: true
+    disable_bloat: true

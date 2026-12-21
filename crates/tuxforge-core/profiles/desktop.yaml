@@ -1,0 +1,53 @@
+name: Desktop
+description: >-
+  Balanced everyday desktop preset: snappy UI, sane memory management, working
+  multimedia and a conservative security baseline.
+modules:
+  kernel:
+    enabled: true
+    preset: performance
+  memory:
+    enabled: true
+    swappiness: 10
+  zram:
+    enabled: true
+    percent: 25
+  cpu:
+    enabled: true
+    governor: schedutil
+  filesystem:
+    enabled: true
+    noatime: true
+  disk:
+    enabled: true
+    scheduler: mq-deadline
+    trim_timer: true
+  cleanup:
+    enabled: true
+    journal_days: 14
+    remove_old_kernels: false
+  services:
+    enabled: true
+    disable_bloat: true
+  stack:
+    enabled: true
+    preset: network
+  dns:
+    enabled: true
+    bench: true
+  firewall:
+    enabled: true
+    backend: auto
+  codecs:
+    enabled: true
+    vaapi: true
+  fonts:
+    enabled: true
+  themes:
+    enabled: true
+    preset: minimal
+  hardening:
+    enabled: true
+  privacy:
+    enabled: true
+    mac_randomization: true

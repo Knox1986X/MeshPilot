@@ -1,0 +1,5 @@
+# Optional: allow one group to apply TuxForge changes without a password prompt.
+# Install with `sudo install -m 0440 packaging/tuxforge.sudoers /etc/sudoers.d/tuxforge`
+# and replace "CHANGEME" with the user you trust.
+%tuxforge ALL=(root) NOPASSWD: /usr/bin/tuxforge apply *
+%tuxforge ALL=(root) NOPASSWD: /usr/bin/tuxforge rollback *

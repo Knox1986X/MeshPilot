@@ -1,0 +1,55 @@
+# TuxForge hosts blocklist — telemetry, crash reporting and ad endpoints.
+#
+# The privacy module appends these entries to a dedicated managed block in
+# /etc/hosts. The block is delimited by markers so it can be removed again on
+# rollback without touching third-party entries.
+
+# --- Ubuntu / Canonical telemetry
+metrics.ubuntu.com
+motd.ubuntu.com
+whoopsie.ubuntu.com
+daisy.ubuntu.com
+
+# --- Fedora / Red Hat
+fedoraproject.org.count.data.reporting.redhat.com
+metrics.fedoraproject.org
+
+# --- GNOME / KDE telemetry
+telemetry.gnome.org
+kde-telemetry.gnome.org
+
+# --- Mozilla telemetry
+incoming.telemetry.mozilla.org
+telemetry.mozilla.org
+location.services.mozilla.com
+
+# --- Microsoft / Windows-adjacent telemetry (Edge, VS Code, Office web)
+vortex.data.microsoft.com
+settings-win.data.microsoft.com
+self.events.data.microsoft.com
+watson.telemetry.microsoft.com
+
+# --- Google analytics / ads
+app-measurement.com
+firebaselogging-pa.googleapis.com
+google-analytics.com
+googletagmanager.com
+doubleclick.net
+adservice.google.com
+pagead2.googlesyndication.com
+
+# --- Meta / ad networks
+graph.facebook.com
+connect.facebook.net
+an.facebook.com
+
+# --- Common tracker CDNs
+scorecardresearch.com
+quantserve.com
+hotjar.com
+segment.io
+cdn.segment.com
+
+# --- Amazon ads
+aax-eu.amazon-adsystem.com
+aax-us-east.amazon-adsystem.com

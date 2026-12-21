@@ -1,0 +1,85 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Bundle (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            args: "--target x86_64-unknown-linux-gnu"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf
+      - run: npm ci
+      - name: Build bundles
+        id: bundle
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run tauri build -- ${{ matrix.args }} 2>&1 | tee "$RUNNER_TEMP/bundle.log"
+      - name: Publish build output
+        if: always()
+        run: |
+          digest=$(sed -r 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bundle.log" 2>/dev/null \
+            | grep -E '(^|: )(error|warning)(\[|:)|Error:|error:|failed|panicked at' | head -40 || true)
+          {
+            echo "### Bundle ${{ matrix.name }}: \`${{ steps.bundle.outcome }}\`"
+            echo
+            echo '```'
+            printf '%s\n' "$digest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          n=0
+          while IFS= read -r line; do
+            n=$((n + 1))
+            [ "$n" -gt 10 ] && break
+            echo "::error title=bundle::$(printf '%s' "$line" | cut -c1-900)"
+          done < <(printf '%s\n' "$digest")
+          [ "${{ steps.bundle.outcome }}" = "failure" ] && exit 1 || exit 0
+      - name: Build the CLI
+        run: cargo build --release -p tuxforge-cli
+      - name: Collect artefacts
+        run: |
+          mkdir -p artifacts
+          cp -v target/release/bundle/deb/*.deb artifacts/ || true
+          cp -v target/release/bundle/rpm/*.rpm artifacts/ || true
+          cp -v target/release/bundle/appimage/*.AppImage artifacts/ || true
+          cp -v target/release/tuxforge artifacts/ || true
+          cp -v target/release/tuxforge-gui artifacts/ || true
+          ls -l artifacts
+      - name: Install the CLI to prove it runs
+        run: |
+          ./artifacts/tuxforge --version
+          ./artifacts/tuxforge info --format json > info.json
+          python3 -c "import json;d=json.load(open('info.json'));print('distro:',d['distro']['name'])" 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuxforge-${{ matrix.name }}
+          path: artifacts/*
+          retention-days: 14

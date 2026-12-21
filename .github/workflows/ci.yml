@@ -1,0 +1,200 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  engine:
+    name: Engine tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      # Advisory: the repository is formatted with `cargo fmt --all`; the check
+      # reports drift without blocking the build gate.
+      - name: Format
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        id: clippy
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo clippy -p tuxforge-core -p tuxforge-cli --all-targets \
+            --message-format=short -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
+      - name: Test
+        id: test
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo test -p tuxforge-core -p tuxforge-cli --all-targets 2>&1 | tee "$RUNNER_TEMP/test.log"
+      - name: Publish compiler output
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          digest() {
+            sed -r 's/\x1b\[[0-9;]*m//g' "$1" \
+              | grep -E '(^|: )(error|warning)(\[|:)|panicked at|test result:|assertion|^ *left:|^ *right:|called .*on an .Err. value' \
+              | head -60 || true
+          }
+          {
+            echo "### Engine ${{ matrix.os }}: clippy \`${{ steps.clippy.outcome }}\`, tests \`${{ steps.test.outcome }}\`"
+            for log in clippy test; do
+              file="$RUNNER_TEMP/$log.log"
+              [ -s "$file" ] || continue
+              echo "<details><summary>$log</summary>"
+              echo
+              echo '```'
+              digest "$file"
+              echo '```'
+              echo "</details>"
+            done
+          } > "$RUNNER_TEMP/comment.md"
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          n=0
+          for log in clippy test; do
+            file="$RUNNER_TEMP/$log.log"
+            [ -s "$file" ] || continue
+            while IFS= read -r line; do
+              n=$((n + 1))
+              [ "$n" -gt 10 ] && break
+              echo "::error title=$log::$(printf '%s' "$line" | cut -c1-900)"
+            done < <(digest "$file")
+          done
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || true
+          else
+            cat "$RUNNER_TEMP/comment.md"
+          fi
+      - name: Build gate
+        if: steps.clippy.outcome == 'failure' || steps.test.outcome == 'failure'
+        run: exit 1
+      - name: CLI smoke test against a fixture root
+        run: |
+          root=$(mktemp -d)
+          mkdir -p "$root/etc"
+          printf 'ID=ubuntu\nID_LIKE=debian\nNAME="Ubuntu"\nVERSION_ID="24.04"\n' > "$root/etc/os-release"
+          TUXFORGE_ROOT="$root" cargo run -p tuxforge-cli -- scan --dry-run --format json > scan.json
+          python3 -c "import json;d=json.load(open('scan.json'));assert d['score']['overall']<=100;print('modules:',len(d['modules']))"
+
+  gui:
+    name: GUI backend
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gui
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf
+      - run: npm ci
+      - name: Frontend bundle (needed by `generate_context!`)
+        run: npm run build
+      - name: Clippy
+        id: clippy
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo clippy -p tuxforge-gui --all-targets \
+            --message-format=short -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
+      - name: Publish compiler output
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          file="$RUNNER_TEMP/clippy.log"
+          digest=$(sed -r 's/\x1b\[[0-9;]*m//g' "$file" 2>/dev/null \
+            | grep -E '(^|: )(error|warning)(\[|:)|panicked at|test result: FAILED' -A1 \
+            | head -160 || true)
+          {
+            echo "### GUI clippy: \`${{ steps.clippy.outcome }}\`"
+            echo
+            echo '```'
+            printf '%s\n' "$digest"
+            echo '```'
+          } > "$RUNNER_TEMP/comment.md"
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          n=0
+          while IFS= read -r line; do
+            n=$((n + 1))
+            [ "$n" -gt 10 ] && break
+            echo "::error title=gui::$(printf '%s' "$line" | cut -c1-900)"
+          done < <(printf '%s\n' "$digest")
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || true
+          else
+            cat "$RUNNER_TEMP/comment.md"
+          fi
+      - name: Build gate
+        if: steps.clippy.outcome == 'failure'
+        run: exit 1
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+          retention-days: 7
+
+  security:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-audit --locked || true
+      - run: cargo audit || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --audit-level=high || true

@@ -14,7 +14,11 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     allowedHosts: true,
-    hmr: { protocol: "ws", host: "0.0.0.0" },
+    // Leave the HMR host unset: Vite reuses the hostname the page was loaded
+    // from (localhost in the Tauri webview, the preview host in a browser).
+    // Pinning it to 0.0.0.0 makes the browser dial an unroutable address, so HMR
+    // silently dies in the live preview.
+    hmr: { protocol: "ws" },
     watch: { ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**"] },
   },
   envPrefix: ["VITE_", "TAURI_"],

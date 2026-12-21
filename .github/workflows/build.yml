@@ -62,6 +62,8 @@ jobs:
             echo "::error title=bundle::$(printf '%s' "$line" | cut -c1-900)"
           done < <(printf '%s\n' "$digest")
           [ "${{ steps.bundle.outcome }}" = "failure" ] && exit 1 || exit 0
+      - name: Build the CLI
+        run: cargo build --release -p tuxforge-cli
       - name: Collect artefacts
         run: |
           mkdir -p artifacts
@@ -69,10 +71,13 @@ jobs:
           cp -v target/release/bundle/rpm/*.rpm artifacts/ || true
           cp -v target/release/bundle/appimage/*.AppImage artifacts/ || true
           cp -v target/release/tuxforge artifacts/ || true
+          cp -v target/release/tuxforge-gui artifacts/ || true
+          ls -l artifacts
       - name: Install the CLI to prove it runs
         run: |
           ./artifacts/tuxforge --version
-          ./artifacts/tuxforge info --format json > /dev/null
+          ./artifacts/tuxforge info --format json > info.json
+          python3 -c "import json;d=json.load(open('info.json'));print('distro:',d['distro']['name'])" 
       - uses: actions/upload-artifact@v4
         with:
           name: tuxforge-${{ matrix.name }}

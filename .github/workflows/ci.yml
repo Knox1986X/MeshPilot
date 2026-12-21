@@ -34,9 +34,45 @@ jobs:
         continue-on-error: true
         run: cargo fmt --all -- --check
       - name: Clippy
-        run: cargo clippy -p tuxforge-core -p tuxforge-cli --all-targets -- -D warnings
+        id: clippy
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo clippy -p tuxforge-core -p tuxforge-cli --all-targets \
+            --message-format=short -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
       - name: Test
-        run: cargo test -p tuxforge-core -p tuxforge-cli --all-targets
+        id: test
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo test -p tuxforge-core -p tuxforge-cli --all-targets 2>&1 | tee "$RUNNER_TEMP/test.log"
+      - name: Publish compiler output
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### Engine ${{ matrix.os }}: clippy \`${{ steps.clippy.outcome }}\`, tests \`${{ steps.test.outcome }}\`"
+            for log in clippy test; do
+              file="$RUNNER_TEMP/$log.log"
+              [ -s "$file" ] || continue
+              echo "<details><summary>$log</summary>"
+              echo
+              echo '```'
+              grep -nE '^(error|warning)(\[|:)|^ *--> |^  = (note|help)' "$file" | head -120 | sed 's/\\/\\\\/g' || true
+              echo '```'
+              echo "</details>"
+            done
+          } > "$RUNNER_TEMP/comment.md"
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || true
+          else
+            cat "$RUNNER_TEMP/comment.md"
+          fi
+      - name: Build gate
+        if: steps.clippy.outcome == 'failure' || steps.test.outcome == 'failure'
+        run: exit 1
       - name: CLI smoke test against a fixture root
         run: |
           root=$(mktemp -d)
@@ -69,7 +105,36 @@ jobs:
       - name: Frontend bundle (needed by `generate_context!`)
         run: npm run build
       - name: Clippy
-        run: cargo clippy -p tuxforge-gui --all-targets -- -D warnings
+        id: clippy
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo clippy -p tuxforge-gui --all-targets \
+            --message-format=short -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
+      - name: Publish compiler output
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### GUI clippy: \`${{ steps.clippy.outcome }}\`"
+            file="$RUNNER_TEMP/clippy.log"
+            if [ -s "$file" ]; then
+              echo
+              echo '```'
+              grep -nE '^(error|warning)(\[|:)|^ *--> |^  = (note|help)' "$file" | head -120 || true
+              echo '```'
+            fi
+          } > "$RUNNER_TEMP/comment.md"
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || true
+          else
+            cat "$RUNNER_TEMP/comment.md"
+          fi
+      - name: Build gate
+        if: steps.clippy.outcome == 'failure'
+        run: exit 1
 
   frontend:
     name: Frontend

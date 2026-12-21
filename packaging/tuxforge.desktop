@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TuxForge
+GenericName=Linux Optimizer
+Comment=Detect, score and optimize this Linux system
+Comment[ru]=Анализ и оптимизация системы Linux
+Exec=tuxforge
+Icon=io.github.tuxforge.app
+Terminal=false
+Categories=System;Settings;Utility;
+Keywords=linux;optimize;tuning;performance;drivers;
+StartupNotify=true
+StartupWMClass=TuxForge

@@ -1,0 +1,42 @@
+name: Server
+description: >-
+  Headless server preset: throughput-oriented network stack, hardened sysctls,
+  no desktop tweaks, automatic security updates and conservative cleanup.
+modules:
+  kernel:
+    enabled: true
+    preset: network
+  memory:
+    enabled: true
+    swappiness: 10
+  cpu:
+    enabled: true
+    governor: schedutil
+  stack:
+    enabled: true
+    preset: network
+  firewall:
+    enabled: true
+    backend: auto
+  dns:
+    enabled: true
+  hardening:
+    enabled: true
+    dmesg_restrict: true
+  audit:
+    enabled: true
+  updates:
+    enabled: true
+    security_only: true
+  health:
+    enabled: true
+  scheduler:
+    enabled: true
+  cleanup:
+    enabled: true
+    journal_days: 7
+  services:
+    enabled: true
+    disable_bloat: true
+  ports:
+    enabled: true

@@ -1,0 +1,46 @@
+name: Laptop
+description: >-
+  Battery-first preset for notebooks: power management, thermal control,
+  zram-backed swap instead of disk swap, aggressive USB autosuspend and
+  charge thresholds where the firmware supports them.
+modules:
+  kernel:
+    enabled: true
+    preset: performance
+  memory:
+    enabled: true
+    swappiness: 40
+  zram:
+    enabled: true
+    percent: 50
+  cpu:
+    enabled: true
+    governor: powersave
+    energy_performance_preference: balance_power
+  power:
+    enabled: true
+    backend: auto
+    charge_threshold: 80
+  thermal:
+    enabled: true
+  usb_power:
+    enabled: true
+    autosuspend_ms: 2000
+  display:
+    enabled: true
+    vrr: false
+    night_light: true
+  touchpad:
+    enabled: true
+    natural_scroll: true
+    tap_to_click: true
+  cleanup:
+    enabled: true
+    journal_days: 7
+  dns:
+    enabled: true
+  privacy:
+    enabled: true
+    mac_randomization: true
+  firmware:
+    enabled: true

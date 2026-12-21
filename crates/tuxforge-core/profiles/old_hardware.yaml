@@ -1,0 +1,38 @@
+name: Old hardware
+description: >-
+  For 10-year-old machines and spinning disks: lighter swap behaviour, no
+  preload thrash, conservative scheduling, legacy-friendly filesystem options
+  and a much shorter list of background services.
+modules:
+  kernel:
+    enabled: true
+    preset: memory
+  memory:
+    enabled: true
+    swappiness: 60
+  zram:
+    enabled: true
+    percent: 50
+  cpu:
+    enabled: true
+    governor: ondemand
+  filesystem:
+    enabled: true
+    noatime: true
+  disk:
+    enabled: true
+    scheduler: bfq
+    trim_timer: true
+  cleanup:
+    enabled: true
+    journal_days: 7
+    remove_old_kernels: true
+  services:
+    enabled: true
+    disable_bloat: true
+  thermal:
+    enabled: true
+  power:
+    enabled: false
+  updates:
+    enabled: true

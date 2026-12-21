@@ -1,0 +1,151 @@
+# TuxForge sysctl presets.
+#
+# Modules read a preset group and turn it into /etc/sysctl.d/90-tuxforge-*.conf.
+# `severity` decides how the finding is displayed when the value differs.
+
+presets:
+  # ------------------------------------------------------------------ kernel
+  performance:
+    - key: vm.swappiness
+      value: "10"
+      severity: warning
+      explain: >-
+        Lower swappiness keeps anonymous pages in RAM instead of pushing them to
+        swap. On systems with 8 GB+ and no memory pressure this noticeably reduces
+        stutter; on 2 GB machines keep the default (60).
+    - key: vm.dirty_ratio
+      value: "15"
+      severity: info
+      explain: Flush dirty pages earlier to avoid long write stalls.
+    - key: vm.dirty_background_ratio
+      value: "5"
+      severity: info
+      explain: Start background writeback sooner, smoothing out I/O spikes.
+    - key: vm.vfs_cache_pressure
+      value: "50"
+      severity: info
+      explain: Keep dentry/inode caches longer — the usual win on desktops.
+    - key: vm.max_map_count
+      value: "1048576"
+      severity: warning
+      explain: Required by Proton/Wine games and some Electron apps.
+    - key: kernel.sched_autogroup_enabled
+      value: "1"
+      severity: info
+      explain: Group tasks per session so a compile job cannot starve the desktop.
+    - key: kernel.nmi_watchdog
+      value: "0"
+      severity: info
+      explain: The NMI watchdog wastes cycles on desktops where nobody debugs lockups.
+
+  network:
+    - key: net.core.default_qdisc
+      value: fq
+      severity: warning
+      explain: Fair queueing is the companion scheduler for BBR.
+    - key: net.ipv4.tcp_congestion_control
+      value: bbr
+      severity: warning
+      explain: BBR keeps throughput high on lossy or long-distance links.
+    - key: net.ipv4.tcp_fastopen
+      value: "3"
+      severity: info
+      explain: TCP Fast Open saves a round-trip for repeat connections.
+    - key: net.core.rmem_max
+      value: "16777216"
+      severity: info
+      explain: Larger receive buffer for high-bandwidth links.
+    - key: net.core.wmem_max
+      value: "16777216"
+      severity: info
+      explain: Larger send buffer for high-bandwidth links.
+    - key: net.ipv4.tcp_mtu_probing
+      value: "1"
+      severity: info
+      explain: Fixes black-hole connections behind broken middleboxes.
+    - key: net.ipv4.tcp_slow_start_after_idle
+      value: "0"
+      severity: info
+      explain: Avoid re-entering slow start after an idle period.
+    - key: net.ipv4.tcp_notsent_lowat
+      value: "131072"
+      severity: info
+      explain: Keeps latency low while uploads are saturating the link.
+
+  security:
+    - key: kernel.kptr_restrict
+      value: "2"
+      severity: warning
+      explain: Hide kernel pointers from unprivileged users (blocks many exploits).
+    - key: kernel.dmesg_restrict
+      value: "1"
+      severity: warning
+      explain: Only root may read the kernel ring buffer.
+    - key: kernel.yama.ptrace_scope
+      value: "1"
+      severity: warning
+      explain: Restrict ptrace to child processes (blocks credential theft from other apps).
+    - key: kernel.unprivileged_bpf_disabled
+      value: "1"
+      severity: warning
+      explain: Unprivileged eBPF has been a repeated local-root vector.
+    - key: net.core.bpf_jit_harden
+      value: "2"
+      severity: info
+      explain: Harden the eBPF JIT against spraying attacks.
+    - key: kernel.randomize_va_space
+      value: "2"
+      severity: critical
+      explain: Full ASLR. Must never be 0.
+    - key: fs.protected_hardlinks
+      value: "1"
+      severity: warning
+      explain: Stop the classic hardlink-to-root-file privilege escalation.
+    - key: fs.protected_symlinks
+      value: "1"
+      severity: warning
+      explain: Stop symlink attacks in world-writable directories.
+    - key: fs.suid_dumpable
+      value: "0"
+      severity: info
+      explain: Never write core dumps of setuid programs.
+    - key: net.ipv4.conf.all.rp_filter
+      value: "1"
+      severity: info
+      explain: Reverse-path filtering drops spoofed packets.
+    - key: net.ipv4.conf.all.accept_redirects
+      value: "0"
+      severity: info
+      explain: Ignore ICMP redirects from untrusted routers.
+    - key: net.ipv4.tcp_syncookies
+      value: "1"
+      severity: warning
+      explain: Survive SYN floods.
+
+  memory:
+    - key: vm.swappiness
+      value: "10"
+      severity: warning
+      explain: See the performance preset.
+    - key: vm.min_free_kbytes
+      value: "65536"
+      severity: info
+      explain: Keep a slightly larger emergency pool so allocation bursts do not stall.
+    - key: vm.overcommit_memory
+      value: "0"
+      severity: info
+      explain: Heuristic overcommit is the sane default for desktops.
+
+  filesystem:
+    - key: fs.inotify.max_user_watches
+      value: "524288"
+      severity: warning
+      explain: Fixes "too many open files" in IDEs and file sync clients.
+    - key: fs.inotify.max_user_instances
+      value: "1024"
+      severity: info
+      explain: Several Electron apps can exhaust the default instance count.
+    - key: fs.file-max
+      value: "2097152"
+      severity: info
+      explain: Raise the global open-file ceiling for servers and dev machines.

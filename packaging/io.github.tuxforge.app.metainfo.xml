@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.tuxforge.app</id>
+  <name>TuxForge</name>
+  <summary>Universal Linux optimizer</summary>
+  <summary xml:lang="ru">Универсальный оптимизатор Linux</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      TuxForge detects the distribution, hardware and desktop environment, scores the
+      system from 0 to 100 and applies reversible optimizations: kernel tuning, zram,
+      CPU governor, drivers, network stack, security hardening, desktop tweaks and
+      cleanup.
+    </p>
+    <p>
+      Every change is backed up first and can be rolled back with a single command.
+      A dry-run mode shows exactly what would happen before anything is written.
+    </p>
+  </description>
+  <launchable type="desktop-id">tuxforge.desktop</launchable>
+  <url type="homepage">https://github.com/tuxforge/tuxforge</url>
+  <developer_name>TuxForge contributors</developer_name>
+  <categories>
+    <category>System</category>
+    <category>Settings</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.3.0" date="2026-12-21"/>
+  </releases>
+</component>
